@@ -1,0 +1,476 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[margin=0.75in,columnsep=0.25in,top=0.8in,bottom=0.9in]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{rust}{HTML}{B4461A}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\newcommand{\blaze}{Blaze}
+\newcommand{\bq}{Blaze-Q}
+\newcommand{\bs}{Blaze-S}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\small\thepage}
+\fancyfoot[L]{\small\textit{Preprint. October 2026.}}
+
+\title{\textbf{Put the Bits Where They're Burned}}
+\author{John Zakkam\\[2pt]
+\small Independent researcher\\
+\small\texttt{johnzakkam2592@gmail.com}}
+\date{}
+
+\begin{document}
+
+\twocolumn[
+\maketitle
+\vspace{-1.5em}
+\begin{center}
+\begin{minipage}{0.92\textwidth}
+\small
+\textbf{Abstract.}
+Weight-only 4-bit quantization is compared at equal bits per Linear layer, and progress is measured in better rounding. Yet per-layer rounding is already within a fraction of a bit of its information-theoretic limit, while a standard 4-bit export of a small multimodal language model spends a third of its bytes on a BF16 vocabulary table that mostly sits idle: in Qwen3.5-4B, 68\% of the 248{,}320 rows never appear in a 42M-token usage census. We present \blaze{}, a training-free method that treats the checkpoint as one byte budget. A usage ladder stores the 65{,}536 busiest rows at 8 bits and the rest at 4, freeing 0.86\,GB for an excess loss of 0.0002 nats per token; a byte market then spends the freed bytes on the body, pricing each fused unit by the KL divergence it adds alone and solving a knapsack at a fixed file size. No Fisher weighting, learned rounding or in-domain calibration data is used. At GPTQ W4A16's 3.78\,GB, \bq{}'s excess loss over BF16 on BF16's own answers is 0.0018, against 0.054 for GPTQ and 0.042 for AutoRound; it is within one point of BF16 on 12 of 13 benchmarks and matches BF16 on HumanEval, MBPP and MGSM in ten other languages, where GPTQ loses 6.2 points on MGSM. \bs{} keeps AutoRound's quality at 2.60\,GB ($-31\%$), decodes a single stream 16\% faster than GPTQ and leaves 11\% more KV cache. Both run on stock vLLM kernels with a small plugin.
+\end{minipage}
+\end{center}
+\vspace{1em}
+]
+
+\section{Introduction}
+
+Weight-only quantization to four bits with group-wise scales (W4A16) is the default way to serve open language models on a single GPU. GPTQ~\cite{frantar2023gptq}, AWQ~\cite{lin2024awq} and AutoRound~\cite{cheng2023signround} differ in how they round each Linear layer, and new methods are usually judged by how much better they round at the same bit width. That contest is nearly over. WaterSIC~\cite{lifar2026watersic} quantizes a linear layer within 0.25 bit per weight of the information-theoretic limit, and plain GPTQ with a random rotation lands within 0.1 bit of WaterSIC~\cite{ordentlich2026highrate}. Whatever rounding is left to win is a tenth of a bit.
+
+A ``4-bit'' checkpoint, however, is not four bits per weight. Serving engines quantize the body's Linear layers and keep the vocabulary table and the vision tower in BF16; vLLM~\cite{kwon2023vllm} gives Qwen3.5's embedding no quantization option at all. Small models share a large vocabulary, so the table is the largest single object in the file: 34\% of a 3.78\,GB W4A16 export of Qwen3.5-4B, and between 27\% and 53\% across the Qwen3.5 family (Fig.~\ref{fig:bytes}). In the tied models it doubles as the LM head and is read in full for every generated token, 41\% of the weight bytes in a 4B decode step.
+
+Most of it sits idle. In a 42.3M-token census of public training text and model answers, 68\% of Qwen3.5's 248{,}320 rows never occur, and the busiest 65{,}536 rows hold 99.88\% of the tokens BF16 writes on held-out benchmarks (Fig.~\ref{fig:coverage}). Those idle rows are stored at BF16, while the body that does the work is held at four bits.
+
+\blaze{} moves the bytes. It stores the vocabulary on a usage ladder, the busy rows at 8 bits and the idle ones at 4, and spends what that frees on the body, choosing each unit's precision by the divergence it measurably adds. Its yardstick is the file: every comparison holds checkpoint size equal, not bits per Linear layer. Our contributions:
+\begin{itemize}
+\item \textbf{Two measurements} that locate the remaining headroom: the vocabulary's share and idleness across the Qwen3.5 family, and an empirical rule that drift falls about $4\times$ per added bit of body precision, which makes bytes, not rounding, the lever past four bits (\S\ref{sec:obs}).
+\item \textbf{\blaze{}}, a training-free method: a usage ladder that is free (0.0002 nats per token) and a measured byte market that allocates the freed bytes, with no Fisher weighting, learned rounding or in-domain calibration data (\S\ref{sec:method}).
+\item \textbf{Two operating points} on Qwen3.5-4B. \bq{}, at a W4A16 file's size, drifts 30$\times$ less than GPTQ and matches BF16 on 12 of 13 tasks and on code and multilingual tasks; \bs{} matches AutoRound at 31\% fewer bytes (\S\ref{sec:results}).
+\item \textbf{Serving on stock kernels:} a vLLM plugin that holds the laddered table once, reading lookups from the LM head's Marlin~\cite{frantar2024marlin} layout bit for bit, with 6-bit body groups on vLLM's bundled kernel.
+\item \textbf{Negative results reported as measured:} a 4/8-bit menu cannot match a 6-bit one, our own 4-bit GPTQ barely beats rounding, and an English census costs other scripts until it is made multilingual (\S\ref{sec:analysis}).
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_bytes.pdf}
+\caption{\textbf{The vocabulary is the largest byte pool in small Qwen3.5 exports.} (a)~A 3.78\,GB W4A16 export of Qwen3.5-4B: a third of the file is the BF16 vocabulary table. (b)~Its share of a standard W4A16 export across the family. The 0.8B to 4B models tie the table to the LM head; the 9B and 27B store two tables.}
+\label{fig:bytes}
+\end{figure}
+
+\section{Observations}
+\label{sec:obs}
+
+\paragraph{Bits explain drift.} We measure quantization damage as drift from BF16 along BF16's own answers (\S\ref{sec:setup}): the excess loss $L$ is the extra negative log-likelihood per token a quantized model pays on BF16's greedy answers. Across this study's weight-only checkpoints, $L$ falls about $4\times$ per added bit of body precision, as quantization noise power should. AutoRound's 0.042 at 4.12 bits per body weight predicts 0.016 at 4.83 bits; an in-domain mixed-precision export at 4.83 bits measured 0.014. Rounding the whole 4B body to nearest at 4 and at 6 bits gives losses $19.5\times$ apart, against $16\times$ for the rule (Fig.~\ref{fig:bits}a). If drift is set by bits, the question is where the next bit can come from. Better rounding offers at most 0.10 bit per weight, vector codes at most 0.25~\cite{lifar2026watersic,tseng2024qtip}; the vocabulary holds 1.93 (Fig.~\ref{fig:bits}b).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_bits.pdf}
+\caption{\textbf{Bytes, not rounding, set the drift past four bits.} (a)~Excess loss over BF16 against bits per body weight (log scale). The dashed line divides AutoRound's 0.042 by 4 per added bit; INT8 W8A8 lies above it because its activations are quantized too. (b)~Bits per body weight each lever can add to Qwen3.5-4B at 3.78\,GB. Hatched bars are the ceilings WaterSIC~\cite{lifar2026watersic} proves for better scalar rounding and vector codes; solid bars are bytes that can actually be moved.}
+\label{fig:bits}
+\end{figure*}
+
+\paragraph{The vocabulary is mostly idle.} We count token use in a census of training splits (MATH, GSM8K, ARC-Challenge, SciQ, HellaSwag, WikiText-2, 20{,}000 UltraChat conversations, 20{,}000 COCO captions) and 3.0M tokens of BF16 answers to training prompts, 42.3M tokens in all; no benchmark question or answer is counted. Only 80{,}010 of 248{,}320 rows ever appear, and their frequencies follow Zipf's law with slope $-1.08$. Held out, the busiest 65{,}536 rows cover 99.88\% of BF16's 19.1M benchmark answer tokens, 96.5\% of code, but only 26.5\% of non-English text: the census is English, and other scripts live in its tail (Fig.~\ref{fig:coverage}). Adding 300{,}000 tokens of FineWeb-2~\cite{penedo2025fineweb2} text in each of 30 languages lifts non-English coverage at the same 65{,}536 rows to 93.2\%, for 98.81\% on English answers.
+
+\paragraph{Idle rows still need care.} Row norms are flat across usage (median 0.63 for the busiest 32k rows, 0.65 for rows never seen), so a badly stored rare row can still win the argmax. With $\|h\|\approx162$ from the final norm's gain, a row quantized with grid step $\Delta$ adds logit noise $\sigma=\Delta\|h\|/\sqrt{12}$: a median 0.014 nats at 8 bits and 0.26 at 4 bits. Gaussian noise of $\sigma$ on competing logits costs at most $\sigma^2/2$ in KL, under $10^{-4}$ per token at 8 bits; at 4 bits it matters only for rows near the top of the distribution, which is where usage puts the 8-bit rung.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_coverage.pdf}
+\caption{\textbf{Usage is concentrated, but its ranking depends on data.} Share of held-out tokens whose row is among the $K$ busiest, for rankings from the census, from chat and Wikipedia text alone, and from token-ID order, scored on BF16's benchmark answers; and for the census ranking on non-English text. The star is the multilingual census at $K$=65{,}536.}
+\label{fig:coverage}
+\end{figure}
+
+\section{Method}
+\label{sec:method}
+
+\blaze{} turns a BF16 checkpoint into one export of a chosen byte size $B$ in five stages (Fig.~\ref{fig:pipeline}). Nothing is trained.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_pipeline.pdf}
+\caption{\textbf{\blaze{}.} The census and ladder are computed once per tokenizer and reused by every model that shares it; the byte market runs once per model and prices options by measured KL on generic text.}
+\label{fig:pipeline}
+\end{figure*}
+
+\paragraph{Usage census and ladder.} Rows are renumbered by census frequency. The hot rung $H$ is the smallest prefix of the ranking that covers a share $c$ of census tokens, but never fewer than 65{,}536 rows; it is stored as symmetric INT8 with one BF16 scale per group of 128 entries (8-bit g128), and every other row as 4-bit g128. A 248{,}320-entry index map (1\,MB) carries token IDs into rung order and back. For Qwen3.5-4B, $|H|=65{,}536$ and the table shrinks from 1{,}271\,MB to 412\,MB. Tied models ladder the table once and serve it as both lookup and LM head; untied models ladder the head and keep the input table at 4 bits.
+
+\paragraph{Units and the menu.} A unit is the set of Linear layers the serving engine fuses into one kernel call, so a precision choice never splits a fused projection. Qwen3.5-4B has 64: the token mixer (Gated DeltaNet~\cite{yang2024gateddeltanet} input and output projections, or attention) and the FFN of each of its 32 layers. Each unit takes one option from a menu of symmetric group-wise integer formats: 4, 6 or 8 bits with group 128.
+
+\paragraph{Measured byte market.} Each unit $u$ and option $o$ is priced by the KL divergence to BF16 that quantizing $u$ alone at $o$ adds, $p_u(o)$, measured on 16 blocks of 2{,}048 WikiText-2~\cite{merity2016wikitext} training tokens. Unit errors are close to additive: in an earlier drift study on this model, the excess losses of the attention, DeltaNet and FFN components summed to 101\% of the whole. The market therefore solves
+\begin{equation}
+\begin{aligned}
+&\min_{\{o_u\}} \textstyle\sum_u p_u(o_u)\\
+&\text{s.t.}\ \textstyle\sum_u \text{bytes}_u(o_u) \le B - B_{\text{vocab}} - B_{\text{vision}} - B_{\text{rest}},
+\end{aligned}
+\end{equation}
+an exact multiple-choice knapsack over 64\,KiB bins. The error model behind it is
+\begin{equation}
+L \approx \sum_u s_u\, 4^{-b_u},
+\label{eq:model}
+\end{equation}
+with $s_u$ a unit's sensitivity and $b_u$ its bits per weight; any allocation smarter than uniform only lowers the sum. In practice the prices measured at 6 bits were indistinguishable from measurement noise (they summed to 0.048 against 0.197 at 4 bits, a factor of 4 where Eq.~\ref{eq:model} expects 16), so the market ranks units by their 4-bit prices scaled by the measured rule ($19.5\times$ per two bits) and fills the budget upward from an all-6-bit body.
+
+\paragraph{Rounding.} Body Linears are rounded by GPTQ~\cite{frantar2023gptq} at their chosen option, layer by layer on the quantized chain, calibrated on 128 blocks of 2{,}048 WikiText-2 training tokens (damping 0.01, no activation ordering, BF16 scales): generic text, not the model's own answers. The vision tower's Linears are rounded to nearest at 8-bit g128.
+
+\paragraph{Two operating points.} \textbf{\bq{}} spends the freed bytes on the body at a standard W4A16 file's size. On Qwen3.5-4B that is an all-6-bit body with 23 of 64 units raised to 8 bits, about 6.8 bits per body weight. \textbf{\bs{}} banks them: it keeps a published 4-bit body unchanged, ladders its table and stores its vision tower at 8 bits.
+
+\paragraph{Export and serving.} The body is written as compressed-tensors quantization groups; the vocabulary as two quantized blocks in rung order plus the index map. A vLLM plugin (about 800 lines) re-registers Qwen3.5's model class with a tiered table. The LM head runs one Marlin~\cite{frantar2024marlin} GEMM per block into a single logits buffer; embedding lookups gather rows directly from the head's Marlin-repacked blocks with a small Triton kernel, bit-identical to vLLM's own lookup at every block shape used, so the table is held on the GPU once. vLLM 0.29 serves 6-bit groups with its bundled Humming kernel; for GPUs without it, the plugin repacks them as 8-bit words at load, with the same outputs.
+
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Models and baselines.} Qwen3.5-4B and Qwen3.5-2B~\cite{qwen2026qwen35}, hybrid Gated DeltaNet and attention vision-language models with a tied 248{,}320-token vocabulary. Baselines are W4A16 g128 exports by GPTQ, AWQ and AutoRound with each method's standard calibration, and INT8 W8A8 by SmoothQuant~\cite{xiao2023smoothquant} with GPTQ. As a reference we also show Glaze v2, a mixed-precision export from our earlier work that is Fisher-allocated and calibrated on BF16's answers to in-domain prompts (MATH, ARC-Challenge, SciQ and chat); it uses exactly the in-domain signal \blaze{} avoids and is not an equal-terms baseline.
+
+\paragraph{Drift.} BF16 answers MATH-500~\cite{lightman2024verify,hendrycks2021math} and MMLU-Pro~\cite{wang2024mmlupro} greedily in instruct mode: 1{,}501 answers, 2{,}304{,}479 tokens. Each checkpoint reads the same tokens (teacher forcing). Excess loss is $L=\frac{1}{T}\sum_t\big[\log p_{\text{BF16}}(x_t)-\log p_q(x_t)\big]$ in nats; the flip rate is the share of positions whose top-1 token differs from BF16's. BF16 replayed against itself flips 0.35\%, the noise floor. Drift outside English uses BF16's answers to HumanEval~\cite{chen2021humaneval} (164), MBPP~\cite{austin2021mbpp} (first 200 test problems) and the first 50 MGSM~\cite{shi2023mgsm} questions in each of 11 languages: 914 answers, 343{,}713 tokens.
+
+\paragraph{Benchmarks.} A 13-task suite: MMLU-Pro, GSM8K~\cite{cobbe2021gsm8k}, MATH-500, IFEval~\cite{zhou2023ifeval} (prompt-level strict), HellaSwag~\cite{zellers2019hellaswag}, ARC-Challenge~\cite{clark2018arc}, WikiText-2 perplexity, MMBench~\cite{liu2024mmbench}, MMMU~\cite{yue2024mmmu}, MathVista~\cite{lu2024mathvista}, OCRBench~\cite{liu2024ocrbench}, DocVQA~\cite{mathew2021docvqa} and TextVQA~\cite{singh2019textvqa}; text through lm-evaluation-harness~\cite{gao2024lmeval} on vLLM, vision through VLMEvalKit~\cite{duan2024vlmevalkit}, with free-form multiple-choice answers extracted by a fixed GPT-4o-mini judge. Instruct mode (thinking disabled), greedy decoding, an 8{,}192-token cap. The reasoning panel is a fixed 1{,}001-question MMLU-Pro subset, MATH-500 and IFEval. Code is scored by pass@1 against each problem's own tests and MGSM by the last number in the answer (1{,}024-token cap). Differences are paired by question, with 95\% bootstrap intervals over 2{,}000 resamples.
+
+\paragraph{Protocol.} \blaze{} was developed as a sequence of pre-registered gates with pass marks fixed before each run (Appendix~\ref{app:gates}). Quality gates ran on fake-quantized exports (the stored values written back in BF16), so stock vLLM scores them; the real 4B checkpoint drifts identically (0.00169 against 0.00169). All runs used one NVIDIA A30 (24\,GB) and vLLM 0.29: 22.7 GPU-hours over 17 runs.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Drift at equal file size}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2.6pt}
+\caption{\textbf{Qwen3.5-4B at a W4A16 file's size.} Excess loss (nats/token) and flip rate on BF16's 1{,}501 answers; drift outside English on its 914 code and multilingual answers. Body bits are averaged over body weights. \textsuperscript{†}In-domain calibration. --: not measured.}
+\label{tab:main}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & GB & bits & $L$ & flips & code & 11 lang. \\
+\midrule
+BF16 & 9.32 & 16 & 0 & 0.35\% & 0 & 0 \\
+INT8 W8A8 & 5.51 & 8 & 0.011 & 2.42\% & -- & -- \\
+\midrule
+GPTQ W4A16 & 3.78 & 4.12 & 0.054 & 5.70\% & 0.030 & 0.066 \\
+AWQ W4A16 & 3.79 & 4.12 & 0.050 & 5.42\% & -- & -- \\
+AutoRound W4A16 & 3.80 & 4.12 & 0.042 & 4.96\% & -- & -- \\
+Glaze v2\textsuperscript{†} & 3.80 & 4.83 & 0.014 & 3.29\% & -- & -- \\
+\textbf{\bq{}} & 3.78 & 6.8 & \textbf{0.0018} & \textbf{1.42\%} & \textbf{0.0021} & \textbf{0.0023} \\
+\midrule
+\textbf{\bs{}} & \textbf{2.60} & 4.12 & 0.042 & 4.98\% & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At GPTQ W4A16's 3{,}780{,}662{,}272 bytes, \bq{} is 385\,KB smaller and drifts 30$\times$ less than GPTQ, 23$\times$ less than AutoRound and 8$\times$ less than the in-domain Glaze v2 export (Table~\ref{tab:main}, Fig.~\ref{fig:drift}). Its flip rate, 1.42\%, is less than half the in-domain export's and below INT8 W8A8's at 5.51\,GB. The draft of this work predicted 0.0011 to 0.002 from Eq.~\ref{eq:model} before any GPU run; the first measurement was 0.0017.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_drift.pdf}
+\caption{\textbf{Drift at equal size.} Excess loss over BF16 (log scale) and flip rate on BF16's 1{,}501 benchmark answers. Grey: baselines; dark blue: the in-domain reference; light orange: \blaze{} ablations; orange: \bq{} and \bs{}.}
+\label{fig:drift}
+\end{figure}
+
+\subsection{Benchmarks}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_radar.pdf}
+\caption{\textbf{The 13-task suite, scaled to BF16} (centre 86\%; WikiText-2 as inverse perplexity). All four checkpoints are 3.77--3.80\,GB. \bq{} is within a point of BF16 on 12 of 13 tasks; the exception is MathVista ($-1.1$, paired interval $-2.6$ to $+0.5$).}
+\label{fig:radar}
+\end{figure}
+
+\bq{} is within one point of BF16 on 12 of 13 tasks (Fig.~\ref{fig:radar}; full table in Appendix~\ref{app:suite}), against 3 for GPTQ, 5 for AWQ, 7 for AutoRound and 10 for the in-domain export; its mean absolute change from BF16 over the 12 accuracy tasks is 0.37 points, against 2.16 for GPTQ. It recovers MATH-500 (83.0 against BF16's 83.4 and GPTQ's 75.8) without any in-domain data, and MMMU ($-0.9$ against $-2.7$ to $-4.7$ for the 4-bit baselines). The one task outside the rule, MathVista, moves by $-1.1$ with an interval that includes zero. On the panel (Table~\ref{tab:panel}) every change from BF16 is inside $\pm0.4$ points and every interval includes zero; against the in-domain export, \bq{} is ahead on MMLU-Pro by $+2.5$ (interval $+0.3$ to $+4.7$).
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{\textbf{Reasoning panel} (accuracy \%, MMLU-Pro on a fixed 1{,}001-question subset). \bq{} with the English ladder, on which the full suite was run; its paired change from BF16 is $0.0$ ($\pm1.9$), $-0.4$ ($-3.2$ to $+2.4$) and $+0.2$ ($-2.4$ to $+2.6$).}
+\label{tab:panel}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & GB & MMLU-Pro & MATH-500 & IFEval \\
+\midrule
+BF16 & 9.32 & 73.6 & 83.4 & 82.3 \\
+GPTQ W4A16 & 3.78 & 70.1 & 75.8 & 80.8 \\
+AutoRound W4A16 & 3.80 & 71.4 & 73.2 & 80.6 \\
+Glaze v2\textsuperscript{†} & 3.80 & 71.1 & 83.2 & 82.8 \\
+\textbf{\bq{}} & 3.78 & \textbf{73.6} & \textbf{83.0} & \textbf{82.4} \\
+\bq{}, 4/8-bit only & 3.77 & 71.2 & 80.4 & 81.3 \\
+\textbf{\bs{}} & \textbf{2.60} & 72.4 & 76.4 & 80.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The smaller operating point}
+
+The ladder needs nothing else from \blaze{}. Applied to the published GPTQ, AutoRound and in-domain exports, changing only their vocabulary table, it cuts each by 0.86\,GB (23\%) and moves excess loss by at most 0.0001 (Fig.~\ref{fig:frontier}). \bs{} adds an 8-bit vision tower to AutoRound's body: 2{,}598{,}000{,}440 bytes, 31\% under W4A16, excess loss 0.0418 against AutoRound's 0.0417. On the panel it is at or above AutoRound on every task: MMLU-Pro $+1.0$ ($-0.7$ to $+2.8$), MATH-500 $+3.2$ ($0.0$ to $+6.4$), IFEval $0.0$ ($-2.0$ to $+1.8$). Its gap to BF16 on MATH-500 ($-7.0$) is the 4-bit body's, not the ladder's.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_frontier.pdf}
+\caption{\textbf{Size against drift.} Arrows: the ladder applied to published 4-bit checkpoints moves each 0.86\,GB to the left at unchanged drift. \bq{} is the lowest point at a W4A16 file's size; \bs{} the smallest at AutoRound's quality.}
+\label{fig:frontier}
+\end{figure}
+
+\subsection{Beyond English}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_multilingual.pdf}
+\caption{\textbf{Drift outside the census's domain.} Excess loss on BF16's code and multilingual answers for GPTQ W4A16 and for \bq{} laddered from the English and from the multilingual census, at identical file size. Bengali and Telugu are omitted (re-tokenizing their stored answers does not reproduce the generated tokens).}
+\label{fig:multilingual}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_tasks.pdf}
+\caption{\textbf{Task accuracy off English.} Change from BF16 in points with paired 95\% intervals, on the prompts the drift above was measured on. Only \bq{}'s MGSM interval is centred on zero; GPTQ's lies wholly below it.}
+\label{fig:tasks}
+\end{figure}
+
+With the English census, the ladder costs code nothing ($-0.0003$) but costs other scripts: 0.0039 across 11 languages and 0.024 on Thai. Re-ranking the same 65{,}536 rows by the multilingual census, at identical bytes, halves \bq{}'s multilingual drift from 0.0051 to 0.0023 and cuts Thai's from 0.028 to 0.0070 (paired change $-0.021$, interval $-0.026$ to $-0.016$), for $+0.00008$ on English benchmark answers, the multilingual ladder's own measured English cost (Fig.~\ref{fig:multilingual}). \bq{} then drifts 28$\times$ less than GPTQ W4A16 on the 11 languages and 15$\times$ less on code.
+
+Low drift shows up as accuracy (Fig.~\ref{fig:tasks}). On MGSM in ten non-English languages, \bq{} scores 65.2, equal to BF16 question for question in total (paired change $0.0$, $-3.2$ to $+3.0$), where GPTQ W4A16 scores 59.0 ($-6.2$, $-9.8$ to $-2.4$). Code is within noise for every model (HumanEval: BF16 82.3, GPTQ 83.5, \bq{} 82.9, \bs{} 85.4; MBPP: 61.5, 63.0, 62.5, 59.0). \bs{} loses on non-English math like the 4-bit body it keeps ($-5.2$).
+
+\subsection{Serving}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.2pt}
+\caption{\textbf{Serving Qwen3.5-4B on one A30} with vLLM 0.29. GPU weights include all parameters and buffers; KV cache at 0.85 of GPU memory and a 32{,}768-token context; batched is 256 requests of 512 tokens.}
+\label{tab:serving}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & file & GPU & 1 stream & batched & KV \\
+ & GB & GB & tok/s & tok/s & GiB \\
+\midrule
+BF16 & 9.32 & 9.21 & 80 & 2{,}670 & 8.81 \\
+GPTQ W4A16 & 3.78 & 3.92 & 151 & 3{,}128 & 13.53 \\
+\bq{} & 3.78 & 3.92 & 147 & 2{,}843 & 13.92 \\
+\bq{}, 6-bit as 8-bit & 3.78 & 4.93 & 126 & 2{,}539 & -- \\
+\bs{} & 2.60 & 2.74 & \textbf{175} & 2{,}901 & \textbf{15.02} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_serving.pdf}
+\caption{\textbf{What the bytes buy at serving time.} (a)~KV cache at a fixed memory budget; (b)~single-stream decode speed.}
+\label{fig:serving}
+\end{figure}
+
+A 6-bit body reads about 10\% more bytes per decoded token than a 4-bit one; on the A30, \bq{} decodes a single stream 3\% slower than GPTQ and batches 9\% slower, in the same 3.92\,GB of GPU memory once the table is held once (Table~\ref{tab:serving}). Holding it once saved 0.41\,GB per 4B checkpoint at unchanged drift and speed. \bs{} reads fewer bytes per token than GPTQ and decodes 16\% faster; it leaves 1.49\,GiB more KV cache, room for 14.1 concurrent 32k-token requests against 12.7 (Fig.~\ref{fig:serving}). The extra cache does not shorten long batches: 64 prompts of 16{,}384 tokens take 114\,s in BF16 and about 130\,s on every 4- and 6-bit checkpoint, because long prefill is compute-bound and dequantization costs compute.
+
+\subsection{A second model size}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2.4pt}
+\caption{\textbf{Qwen3.5-2B at W4A16's size.} On the 2B the ladder frees enough for an all-8-bit body, rounded to nearest with no calibration data. Paired changes from BF16 for \bq{} are $+3.2$ ($-1.0$ to $+7.4$), $+0.3$ ($-2.2$ to $+2.7$) and $+0.6$ ($-2.4$ to $+3.7$).}
+\label{tab:2b}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & GB & $L$ & flips & MATH & MMLU-P & IFEval \\
+\midrule
+BF16 & 4.43 & 0 & 0.38\% & 64.6 & 56.4 & 65.3 \\
+GPTQ W4A16 & 2.389 & 0.073 & 6.78\% & 52.4 & 45.9 & 64.5 \\
+\textbf{\bq{}} & 2.388 & \textbf{0.0005} & \textbf{0.71\%} & \textbf{67.8} & \textbf{56.7} & \textbf{65.8} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On Qwen3.5-2B the laddered table frees as many bytes as an all-8-bit body costs. \bq{} there is the ladder plus every body Linear at 8-bit g128, rounded to nearest: 432\,KB under GPTQ W4A16, with excess loss 0.0005 against 0.073 (Table~\ref{tab:2b}). GPTQ loses 12.2 points on MATH-500 and 10.6 on MMLU-Pro; \bq{} loses none. Its real format, served by the plugin, drifts as the fake-quantized export did to four decimals.
+
+\section{Analysis}
+\label{sec:analysis}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\caption{\textbf{Ablations on Qwen3.5-4B.} ``Over'' variants store more bytes than W4A16 (3{,}780{,}662{,}272\,B).}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Variant & bytes & $L$ & flips \\
+\midrule
+Ladder alone, BF16 body & -- & 0.00022 & 0.40\% \\
+Ladder + 4-bit RTN body & -- & 0.094 & 7.54\% \\
+Ladder + 6-bit RTN body & over & 0.0048 & 1.79\% \\
+Ladder + 6-bit GPTQ body & over & 0.0027 & 1.76\% \\
+Market, vision in BF16 & at size & 0.0071 & 2.32\% \\
+Market, 4/8-bit menu only & at size & 0.0235 & 3.85\% \\
+\textbf{\bq{}} (vision 8-bit), English census & at size & 0.0017 & 1.40\% \\
+\textbf{\bq{}}, multilingual census & at size & 0.0018 & 1.42\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The ladder is free.} With a BF16 body, the ladder adds 0.00022 nats per token and flips 0.40\% of tokens against BF16's own 0.35\% (Table~\ref{tab:ablation}). Two choices it relies on, a usage ranking and a precision floor, both matter: rankings from chat text alone or token-ID order cover 7--8 points less at small $K$ (Fig.~\ref{fig:coverage}), and 4-bit rows would add 0.26 nats of noise to a busy token's logit.
+
+\paragraph{Why 6 bits, and why 4/8 is not enough.} Sensitivity is flat across most of the 4B's depth. In the gate that first measured it (32 blocks of 2{,}048 tokens), the 32 FFNs priced between 0.0017 and 0.0027 nats at 4 bits except layer 31 (0.0062), and the costliest half of the FFN weights held 65\% of their summed price, not the 75\% that would let a few 8-bit units do the job; the market's own prices (Fig.~\ref{fig:units}) show the same flatness past the first layers. With only 4- and 8-bit kernels, the same budget moves 34 of 64 units from 4 to 8 bits and leaves the other half at its full 4-bit error: excess loss 0.0235, close to half of GPTQ's 0.054. A 6-bit option spends the same bytes as $+2$ bits on every unit, and Eq.~\ref{eq:model} divides each unit's share by 16; the measured result is 0.0017. Spreading bits evenly wins because error falls exponentially in bits.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_units.pdf}
+\caption{\textbf{The byte market's view of Qwen3.5-4B.} Each of the 64 units (token mixer left, FFN right, per layer), priced by the KL it adds alone at 4 bits (log scale). Orange: the 23 units \bq{} raises from 6 to 8 bits (the first seven layers, eight more mixers and layer 31's FFN). Beyond the first layers, prices are flat, so no small set of units holds most of the error.}
+\label{fig:units}
+\end{figure*}
+
+\paragraph{The vision tower.} At exactly W4A16's size with the vision tower in BF16, an all-6-bit body does not fit; the market stepped two FFNs down to 4 bits and drift more than doubled the prediction (0.0071). Storing the vision tower at 8-bit g128 frees 324\,MB, enough for the whole body at 6 bits with room to raise 23 units to 8; MMMU moves from $-2.9$ for the in-domain export to $-0.9$.
+
+\paragraph{Our own 4-bit GPTQ is weak.} At 4 bits, our GPTQ (WikiText-2 calibration, no activation ordering) reaches 0.090 against 0.094 for rounding to nearest, where the published GPTQ export reaches 0.054. At 6 bits the same code improves on rounding $1.8\times$ (0.0048 to 0.0027), where rounding error is already small. A first \bs{} built on our own 4-bit body lost accuracy (MMLU-Pro 67.9 against GPTQ's 70.1); \bs{} as reported keeps a published body instead. We report this as a limitation of our implementation, not of GPTQ.
+
+\paragraph{Prediction against measurement.} Before any GPU run, Eq.~\ref{eq:model} and the census predicted an excess loss of 0.0011--0.002 for a 6-bit body at equal size (measured 0.0017), 1.1--1.4\% flips (1.39\%), a ladder cost near 0.0001 (0.0002), $16\times$ per two bits (19.5$\times$), and a near-lossless 2B with an 8-bit body (0.0005). Two predictions failed: that sensitivity would be steep enough for a 4/8-bit menu, and that unit prices could be measured directly at every option.
+
+\section{Related work}
+
+\paragraph{Per-layer quantization.} GPTQ~\cite{frantar2023gptq}, AWQ~\cite{lin2024awq} and SignRound/AutoRound~\cite{cheng2023signround} round each Linear layer to a fixed grid; QuaRot~\cite{ashkboos2024quarot} removes outliers with exact rotations; QTIP~\cite{tseng2024qtip} uses trellis codes. WaterSIC~\cite{lifar2026watersic} bounds what any of them can still gain. \blaze{} leaves per-layer rounding to GPTQ and moves bytes between layers and tables.
+
+\paragraph{Mixed precision.} HIGGS~\cite{malinovskii2024higgs} ties layer error to loss through a linearity theorem and picks bit-widths by dynamic programming; EvoPress~\cite{sieberling2024evopress} searches compression levels evolutionarily; SignRound's successors allocate with gradient information. \blaze{}'s market is closest to HIGGS but prices fused units by measured KL, includes the vocabulary and vision tower in one budget, and fixes the file size rather than an average bit-width.
+
+\paragraph{Vocabulary compression.} Chung et al.~\cite{chung2020extremely} give embedding rows per-word bit-widths from word statistics in translation models, at very low bits and without reinvesting the savings. VBQ~\cite{ogilvy2026vbq} learns per-group precision during training and drives the LM head toward 1.1 bits; VocabTailor~\cite{zhang2025vocabtailor} drops head rows per task. \blaze{} keeps every row, keeps busy rows at 8 bits, works after training, and spends the savings on the body.
+
+\paragraph{Kernels and calibration.} FP6-LLM~\cite{xia2024fp6llm} serves 6-bit floating-point weights on tensor cores; Marlin~\cite{frantar2024marlin} serves 4- and 8-bit integer groups. Self-calibration~\cite{williams2024selfcalibration} calibrates on a model's own generations; \blaze{} uses only generic text. A Hadamard-structured MLP~\cite{ndubuaku2026hadamard} trained from scratch gives up about 18\% in loss; we find trained Qwen3.5 FFN matrices no more Kronecker-structured than random ones (5.4\% against 5.0\% of energy in 64 terms), so \blaze{} does not impose structure after training.
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{One family, two sizes.} All results are on Qwen3.5-2B and 4B. The arithmetic predicts large savings for the untied 9B (48\% of its export) and other small tied models (Qwen3-1.7B 46\%, Llama-3.2-1B 51\%, Gemma-3-1B 63\%), but none is measured.
+\item \textbf{One run each.} Every number is one greedy run; benchmark intervals are paired bootstraps over questions, not over seeds or calibration orders.
+\item \textbf{Suite on the English ladder.} The 13-task suite and panel ran on \bq{} with the English census as a fake-quantized export. The multilingual \bq{} differs only in which 65{,}536 rows are 8-bit and moves English drift by $+0.00008$; its code and multilingual accuracy were measured directly.
+\item \textbf{The yardstick.} Comparisons hold file size equal. At equal bits per Linear layer, \blaze{}'s body is plain GPTQ by design, and \bq{} reads as many bytes per token as a 6.8-bit body.
+\item \textbf{Long prefill.} Quantized checkpoints take about 14\% longer than BF16 to serve a batch of long prompts on the A30; \blaze{} does not change that.
+\item \textbf{Serving needs a plugin} tied to vLLM 0.29's Qwen3.5 model; the 6-bit groups need a kernel for them.
+\end{itemize}
+
+\section{Conclusion}
+
+Four-bit rounding has little left to win; the bytes a 4-bit checkpoint spends on an idle BF16 vocabulary do not. Storing the table by usage is free, and spending its bytes on a 6-bit body brings Qwen3.5-4B to BF16's level at a standard 4-bit file's size, with no training, no Fisher weighting and no in-domain data. The same ladder makes any published 4-bit checkpoint 23\% smaller. For small models with large vocabularies, the question worth asking of a quantized checkpoint is not how many bits each layer gets, but where the file's bytes go.
+
+\paragraph{Code.} Code, run records and figure scripts: \url{https://github.com/imjohnzakkam/qwen35-compression}.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\onecolumn
+
+\section{The full suite}
+\label{app:suite}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Qwen3.5-4B, 13 tasks, instruct mode, greedy. WikiText-2 is perplexity (lower is better). \bq{} with the English ladder (fake-quantized; the real checkpoint drifts identically). \textsuperscript{†}In-domain calibration.}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Task & BF16 & INT8 W8A8 & GPTQ & AWQ & AutoRound & Glaze v2\textsuperscript{†} & \bq{} & \bq{} $-$ BF16 \\
+\midrule
+MMLU-Pro & 74.6 & 74.3 & 71.4 & 71.9 & 72.8 & 73.7 & \textbf{75.2} & $+0.6$ \\
+GSM8K & 83.2 & 83.5 & 81.9 & 82.6 & 82.3 & 82.8 & 83.3 & $+0.1$ \\
+MATH-500 & 83.4 & 82.6 & 75.8 & 73.4 & 73.2 & 83.2 & 83.0 & $-0.4$ \\
+IFEval & 82.3 & 82.1 & 80.8 & 79.3 & 80.6 & 82.8 & 82.4 & $+0.1$ \\
+HellaSwag & 65.4 & 65.2 & 64.3 & 64.8 & 64.8 & 64.8 & 65.3 & $-0.1$ \\
+ARC-Challenge & 51.1 & 49.7 & 50.8 & 50.0 & 50.0 & 49.6 & 51.0 & $-0.1$ \\
+WikiText-2 (ppl) & 10.95 & 11.09 & 11.43 & 11.55 & 11.45 & 11.30 & \textbf{10.96} & $+0.01$ \\
+MMBench & 85.4 & 83.7 & 84.1 & 82.9 & 84.7 & 85.7 & 84.9 & $-0.5$ \\
+MMMU & 69.6 & 67.7 & 64.9 & 65.7 & 66.9 & 66.7 & \textbf{68.7} & $-0.9$ \\
+MathVista & 81.0 & 81.8 & 78.0 & 78.0 & 80.3 & 80.6 & 79.9 & $-1.1$ \\
+OCRBench & 86.3 & 87.5 & 86.0 & 87.1 & 87.2 & 86.3 & 86.5 & $+0.2$ \\
+DocVQA & 95.3 & 95.3 & 94.8 & 95.1 & 95.3 & 95.4 & 95.5 & $+0.2$ \\
+TextVQA & 82.8 & 82.2 & 81.7 & 81.8 & 82.5 & 82.2 & 82.9 & $+0.1$ \\
+\midrule
+Within 1 point of BF16 & 13 & 9 & 3 & 5 & 7 & 10 & \textbf{12} & \\
+File size (GB) & 9.32 & 5.51 & 3.78 & 3.79 & 3.80 & 3.80 & 3.78 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Drift by language}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Excess loss (nats/token) on BF16's answers, by domain. Code: HumanEval and MBPP; languages: MGSM, 50 questions each. Bengali and Telugu values are unreliable (re-tokenization does not reproduce the generated tokens; BF16 flips 20--23\% of its own tokens there).}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+ & code & all 11 & th & ja & zh & ru & sw & fr & es & de & en \\
+\midrule
+English ladder, BF16 body & $-0.0003$ & 0.0039 & 0.0238 & 0.0049 & 0.0034 & 0.0037 & 0.0008 & 0.0017 & 0.0012 & $-0.0042$ & $-0.0001$ \\
+Multilingual ladder, BF16 body & $-0.0001$ & 0.0015 & 0.0027 & 0.0027 & 0.0015 & 0.0016 & 0.0003 & 0.0010 & 0.0013 & $-0.0016$ & $-0.0001$ \\
+GPTQ W4A16 & 0.0303 & 0.0655 & 0.1086 & 0.0925 & 0.0546 & 0.0552 & 0.1266 & 0.0537 & 0.0447 & 0.0577 & 0.0258 \\
+\bq{}, English ladder & 0.0020 & 0.0051 & 0.0276 & 0.0081 & 0.0067 & 0.0059 & 0.0058 & 0.0033 & 0.0030 & 0.0020 & 0.0010 \\
+\textbf{\bq{}} (multilingual) & 0.0021 & \textbf{0.0023} & \textbf{0.0070} & 0.0058 & 0.0050 & 0.0037 & 0.0053 & 0.0029 & 0.0030 & 0.0005 & 0.0011 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Settings}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Settings for every result in the paper.}
+\begin{tabular}{@{}lp{0.8\textwidth}@{}}
+\toprule
+Census & 42.3M tokens: training splits of MATH, GSM8K, ARC-Challenge, SciQ, HellaSwag, WikiText-2; 20k UltraChat; 20k COCO captions; 3.0M BF16 answer tokens \\
+Multilingual census & the above plus 300k FineWeb-2 tokens in each of 30 languages \\
+Ladder & 65{,}536 rows at symmetric INT8 g128, 182{,}784 at INT4 g128, BF16 scales, 248{,}320-entry index map \\
+Prices & KL to BF16 of one unit quantized alone; 16 blocks $\times$ 2{,}048 WikiText-2 training tokens \\
+Market & 64 units (mixer and FFN per layer); start all 6-bit; raise to 8 bits by 4-bit price per byte, scaled 19.5$\times$ per 2 bits \\
+GPTQ & 128 blocks $\times$ 2{,}048 WikiText-2 training tokens; damping 0.01; no activation ordering; symmetric g128; BF16 scales \\
+Vision tower & round to nearest, symmetric INT8 g128 \\
+\bq{} (4B) & 41 units at 6 bits, 23 at 8 bits; 3{,}780{,}277{,}088 bytes \\
+\bs{} (4B) & published AutoRound W4A16 g128 body; multilingual ladder; 8-bit vision; 2{,}598{,}000{,}440 bytes \\
+Evaluation & vLLM 0.29; instruct mode; greedy; 8{,}192-token cap (1{,}024 for code and MGSM); paired bootstrap, 2{,}000 resamples \\
+Hardware & one NVIDIA A30 (24\,GB); 22.7 GPU-hours over 17 runs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Gates}
+\label{app:gates}
+
+\blaze{} was run as a sequence of gates, each with a pass mark set before its run and a fixed next step for each outcome.
+
+\begin{table}[H]
+\centering
+\small
+\caption{The gates, their pass marks and what each measured.}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Gate & Question & Mark & Measured \\
+\midrule
+G1 & Is the ladder free? & flips $\le$0.6\%, $L\le$0.001 & 0.40\%, 0.00022: pass \\
+G1 & Does a 6-bit RTN body pay? & $L\le$0.004 & 0.0048: narrow miss \\
+G1 & Are FFN prices concentrated? & top half $\ge$75\% & 65\%: miss (needs 6 bits) \\
+G1b & Does a 6-bit GPTQ body pay? & $L\le$0.003 & 0.0027: pass (0.9\% over size) \\
+G5 & Does the 2B agree? & $L\le$ W4A16/3; panel within 1 pt & 0.0005 vs 0.073; within: pass \\
+G2 & 4B at W4A16's size, vision BF16 & $L\le$0.0060 & 0.0071: miss \\
+G2b & Same, vision 8-bit & $L\le$0.0060 & 0.0017: pass \\
+G3 & Panel within 1 point of BF16 & each task & 0.0, $-0.4$, $+0.2$, $-0.9$: pass \\
+G4 & Full suite within 1 point & each task & 12 of 13 (MathVista $-1.1$): narrow miss \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
