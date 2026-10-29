@@ -4,10 +4,10 @@ The Blaze paper: a two-column preprint by John Zakkam.
 
 | Path | What it is |
 | --- | --- |
-| `blaze.pdf` | The built paper (12 pages: 9 of text and references, 3 of appendix) |
+| `blaze.pdf` | The built paper (12 pages) |
 | `blaze.tex` | The source |
 | `refs.bib` | The bibliography |
-| `figures/` | Eleven vector figures, the script that draws them, and a description of each (`figures/README.md`) |
+| `figures/` | Twelve vector figures, the script that draws them, and a description of each (`figures/README.md`) |
 | `data/results.json` | Every number the figures use, each traced to its run |
 | `data/collect.py` | Rebuilds `results.json` from the run folders under `logs/jarvis/` |
 
