@@ -38,18 +38,27 @@
 
 \begin{document}
 
-\twocolumn[
+\twocolumn[{
 \maketitle
-\vspace{-1.5em}
+\vspace{-1.2em}
 \begin{center}
-\begin{minipage}{0.92\textwidth}
+\begin{minipage}[t]{\columnwidth}
+\vspace{0pt}
 \small
 \textbf{Abstract.}
-Weight-only 4-bit quantization is compared at equal bits per Linear layer, and progress is measured in better rounding. Yet per-layer rounding is already within a fraction of a bit of its information-theoretic limit, while a standard 4-bit export of a small multimodal language model spends a third of its bytes on a BF16 vocabulary table that mostly sits idle: in Qwen3.5-4B, 68\% of the 248{,}320 rows never appear in a 42M-token usage census. We present \blaze{}, a training-free method that treats the checkpoint as one byte budget. A usage ladder stores the 65{,}536 busiest rows at 8 bits and the rest at 4, freeing 0.86\,GB for an excess loss of 0.0002 nats per token; a byte market then spends the freed bytes on the body, pricing each fused unit by the KL divergence it adds alone and solving a knapsack at a fixed file size. No Fisher weighting, learned rounding or in-domain calibration data is used. At GPTQ W4A16's 3.78\,GB, \bq{}'s excess loss over BF16 on BF16's own answers is 0.0018, against 0.054 for GPTQ and 0.042 for AutoRound; it is within one point of BF16 on 12 of 13 benchmarks and matches BF16 on HumanEval, MBPP and MGSM in ten other languages, where GPTQ loses 6.2 points on MGSM. \bs{} keeps AutoRound's quality at 2.60\,GB ($-31\%$), decodes a single stream 16\% faster than GPTQ and leaves 11\% more KV cache. Both run on stock vLLM kernels with a small plugin.
+Four-bit weight quantization is judged at equal bits per layer, and its progress is measured in better rounding. That race is nearly run: per-layer rounding now sits within a quarter of a bit of its information-theoretic limit. The bytes are elsewhere. A standard 4-bit export of Qwen3.5-4B spends 34\% of its file on a BF16 vocabulary table, and two-thirds of that table's 248{,}320 rows never appear in a 42M-token usage census. We present \blaze{}, a training-free method that treats the checkpoint as a single byte budget. A \emph{usage ladder} keeps the 65{,}536 busiest rows at 8 bits and the rest at 4, freeing 0.86\,GB at a cost of 0.0002 nats per token; a \emph{measured byte market} reinvests those bytes in the transformer body, pricing each fused unit by the KL divergence it adds and solving a knapsack at fixed file size. \blaze{} uses no Fisher weighting, learned rounding or in-domain calibration data. At the exact size of a GPTQ W4A16 checkpoint, \bq{} drifts 30$\times$ less from BF16 (excess loss 0.0018 against 0.054), stays within one point of BF16 on 12 of 13 benchmarks, and matches BF16 on code and on math in ten other languages, where GPTQ loses 6.2 points. \bs{} banks the bytes instead: AutoRound's quality in 31\% fewer bytes, decoding 16\% faster. Both run on stock vLLM kernels.
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{\columnwidth}
+\vspace{0pt}
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_teaser.pdf}
+\captionof{figure}{\textbf{Same bytes, different split.} (a)~A 4-bit export of Qwen3.5-4B spends a third of its file on a BF16 vocabulary table. \bq{} ladders the table and stores the vision tower at 8 bits, and spends the freed bytes on a 6/8-bit body at the same 3.78\,GB; \bs{} keeps the 4-bit body and banks them. (b)~Excess loss over BF16 on BF16's own answers: \bq{} drifts 30$\times$ less than GPTQ at equal size. Splits for \blaze{} are approximate.}
+\label{fig:teaser}
 \end{minipage}
 \end{center}
-\vspace{1em}
-]
+\vspace{1.2em}
+}]
 
 \section{Introduction}
 

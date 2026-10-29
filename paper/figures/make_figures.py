@@ -344,11 +344,56 @@ def fig_serving() -> None:
     save(fig, "fig_serving")
 
 
+def fig_teaser() -> None:
+    """Same bytes, different split: where three 4B checkpoints spend their file, and what it buys."""
+    rows = [
+        # name, (body, vision, vocabulary) GB, excess loss, label colour
+        ("GPTQ W4A16", (1.84, 0.67, 1.27), 0.054, GREY),
+        ("AutoRound W4A16", (1.84, 0.67, 1.27), 0.042, SLATE),
+        ("Blaze-Q", (3.02, 0.35, 0.41), 0.0018, RUST),
+        ("Blaze-S", (1.84, 0.35, 0.41), 0.042, RUST),
+    ]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COL, 1.75), gridspec_kw={"width_ratios": [2.15, 1], "wspace": 0.08})
+    y = np.arange(len(rows))[::-1]
+    shades = {"body": NAVY, "vision": GREY, "vocab": RUST}
+    for yi, (name, (body, vision, vocab), _, _) in zip(y, rows):
+        a.barh(yi, body, color=shades["body"], height=0.62)
+        a.barh(yi, vision, left=body, color=shades["vision"], height=0.62)
+        a.barh(yi, vocab, left=body + vision, color=shades["vocab"], height=0.62)
+        total = body + vision + vocab
+        a.text(total + 0.05, yi, f"{total:.2f} GB", va="center", fontsize=6.2)
+    a.text(0.92, y[0] + 0.48, "4-bit body", ha="center", va="bottom", fontsize=5.8, color=NAVY)
+    a.text(2.17, y[0] + 0.48, "vision", ha="center", va="bottom", fontsize=5.8, color="#5A6170")
+    a.text(3.15, y[0] + 0.48, "BF16 vocab", ha="center", va="bottom", fontsize=5.8, color=RUST)
+    a.text(1.51, y[2], "6/8-bit body", ha="center", va="center", fontsize=5.8, color="white")
+    a.set_yticks(y, [r[0] for r in rows], fontsize=6.5)
+    for tick, row in zip(a.get_yticklabels(), rows):
+        if row[0].startswith("Blaze"):
+            tick.set_color(RUST)
+            tick.set_fontweight("bold")
+    a.set_xlim(0, 4.55)
+    a.set_ylim(-0.55, len(rows) - 0.1)
+    a.set_xlabel("file size (GB)")
+    a.set_title("(a) where the bytes go", loc="left", fontsize=7)
+    b.barh(y, [r[2] for r in rows], color=[r[3] for r in rows], height=0.62)
+    for yi, row in zip(y, rows):
+        b.text(row[2] * 1.25, yi, f"{row[2]:.3f}" if row[2] >= 0.01 else f"{row[2]:.4f}", va="center", fontsize=6.2,
+               color=RUST if row[0] == "Blaze-Q" else INK, weight="bold" if row[0] == "Blaze-Q" else "normal")
+    b.set_xscale("log")
+    b.set_xlim(8e-4, 0.6)
+    b.set_ylim(-0.55, len(rows) - 0.1)
+    b.set_yticks([])
+    b.spines["left"].set_visible(False)
+    b.set_xlabel("drift (log)")
+    b.set_title("(b) excess loss", loc="left", fontsize=7)
+    save(fig, "fig_teaser")
+
+
 if __name__ == "__main__":
     import sys
 
     if len(sys.argv) > 2 and sys.argv[1] == "--preview":
         PREVIEW = sys.argv[2]
-    for draw in (fig_bytes, fig_coverage, fig_bits, fig_pipeline, fig_drift, fig_radar, fig_frontier, fig_units,
+    for draw in (fig_teaser, fig_bytes, fig_coverage, fig_bits, fig_pipeline, fig_drift, fig_radar, fig_frontier, fig_units,
                  fig_tasks, fig_multilingual, fig_serving):
         draw()
