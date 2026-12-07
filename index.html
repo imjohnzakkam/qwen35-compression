@@ -129,8 +129,8 @@ footer { border-top: 1px solid var(--line); padding-block: 28px 48px; font-famil
     <h2 id="results">Results</h2>
     <p>Every quantized model below is the same size, within 0.02 GB. They differ only in where the bytes go.</p>
     <figure>
-      <img src="figures/fig-blaze-q-vs-4bit.png" width="1440" height="1230" alt="Radar chart comparing GPTQ, AWQ, AutoRound, Glaze v2 and Blaze-Q on 13 benchmarks as a percentage of BF16, on an 85 to 102 percent scale. The three standard 4-bit methods dip to about 88 to 91 percent on competition math and 93 to 96 percent on MMMU and WikiText-2; Blaze-Q stays on the BF16 ring.">
-      <figcaption><b>Blaze-Q and the 4-bit baselines at the same file size.</b> Scores as a percentage of BF16 on an 85–102% scale. GPTQ, AWQ and AutoRound keep short answers but lose long reasoning (MATH-500, MMMU). Glaze v2, my earlier method, recovers MATH-500 but loses ground on MMMU and ARC-Challenge. Blaze-Q holds all of them.</figcaption>
+      <img src="figures/fig-blaze-q-vs-4bit.png" width="1440" height="1380" alt="Radar chart comparing GPTQ, AWQ, AutoRound, Glaze v2 and Blaze-Q on 12 benchmarks, each axis scaled to its BF16 score with the center at 85 percent. The three standard 4-bit methods dip to about 88 to 91 percent on MATH-500 and 93 to 96 percent on MMMU; Blaze-Q stays on the BF16 ring. Below, WikiText-2 perplexity: GPTQ 11.43, AWQ 11.55, AutoRound 11.45, Glaze v2 11.30, Blaze-Q 10.96, against BF16 10.95.">
+      <figcaption><b>Blaze-Q and the 4-bit baselines at the same file size.</b> Each axis is scaled to its BF16 score; the center is 85% of BF16 and the dashed ring is BF16. WikiText-2 perplexity is listed under the chart. GPTQ, AWQ and AutoRound keep short answers but lose long reasoning (MATH-500, MMMU). Glaze v2, my earlier method, recovers MATH-500 but loses ground on MMMU and ARC-Challenge. Blaze-Q holds all of them.</figcaption>
     </figure>
 
     <div class="tablewrap" role="region" aria-label="Full benchmark results" tabindex="0">
