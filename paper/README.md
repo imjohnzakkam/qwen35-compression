@@ -5,10 +5,10 @@ The Blaze paper: a two-column preprint by John Zakkam.
 | Path | What it is |
 | --- | --- |
 | `blaze.pdf` | The built paper (15 pages) |
-| `blaze-arxiv.tar.gz` | The arXiv source bundle: `blaze.tex`, `blaze.bbl`, `refs.bib` and the twelve figures |
+| `blaze-arxiv.tar.gz` | The arXiv source bundle: `blaze.tex`, `blaze.bbl`, `refs.bib` and the figure sources |
 | `blaze.tex` | The source |
 | `refs.bib` | The bibliography |
-| `figures/` | Twelve vector figures, the script that draws them, and a description of each (`figures/README.md`) |
+| `figures/` | Fourteen figures as TikZ/pgfplots source, their shared style and a description of each (`figures/README.md`) |
 | `data/results.json` | Every number the figures use, each traced to its run |
 | `data/collect.py` | Rebuilds `results.json` from the run folders under `logs/jarvis/` |
 
@@ -16,12 +16,11 @@ The Blaze paper: a two-column preprint by John Zakkam.
 
 ```bash
 python paper/data/collect.py
-uv run --no-project --with matplotlib --with numpy python paper/figures/make_figures.py
 cd paper && tectonic -X compile blaze.tex
 ```
 
 Tectonic (`brew install tectonic`, about 20 MB) fetches only the LaTeX packages the paper uses.
-Matplotlib runs in a throwaway uv environment, so the project's dependencies are unchanged.
+The figures are TikZ and pgfplots, typeset with the paper; nothing else needs to run.
 
 ## Before submitting
 
@@ -33,4 +32,4 @@ Matplotlib runs in a throwaway uv environment, so the project's dependencies are
   line sets `\pdfoutput=1` there, and every package used is in TeX Live.
 - **Rebuild the bundle** after any change:
   `cd paper && tectonic -X compile --keep-intermediates blaze.tex`, then tar `blaze.tex`, `blaze.bbl`,
-  `refs.bib` and the figures `blaze.tex` includes.
+  `refs.bib` and `figures/*.tex`.

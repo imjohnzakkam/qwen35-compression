@@ -1,0 +1,36 @@
+% Figure: excess loss over BF16 (log) and flip rate on BF16's 1,501 answers, every Qwen3.5-4B checkpoint
+% near 3.78 GB (results.json: drift_4b). Band: the draft's prediction for a 6-bit body, 0.0011-0.002.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\X{31}     % axis origin (0.001)
+  \def\D{19}     % mm per decade
+  \newcommand{\xv}[1]{\X+\D*(log10(#1)+3)}
+  \def\p{3.55}   % row pitch
+  \pgfmathsetmacro{\bl}{\xv{0.0011}}\pgfmathsetmacro{\br}{\xv{0.002}}
+  \fill[bzaccsoft] (\bl,1.2) rectangle (\br,-40.6);
+  \foreach \v/\t in {0.001/0.001,0.003/0.003,0.01/0.01,0.03/0.03,0.1/0.1} {
+    \pgfmathsetmacro{\xx}{\xv{\v}}
+    \draw[gridline] (\xx,1.2) -- (\xx,-40.6);
+    \node[num, anchor=north] at (\xx,-41.6) {\t};
+  }
+  \draw[axisline] (\X,1.2) -- (\X,-40.6);
+  \node[font=\bztt, text=bzacc, anchor=north, inner sep=0pt] at ({(\bl+\br)/2},-44.8) {predicted};
+  \node[lab, anchor=north west] at (\X+12,-45.0) {excess loss (nats/token, log); flips in brackets};
+  % \row{y}{label}{value}{value text}{style}
+  \newcommand{\row}[5]{%
+    \pgfmathsetmacro{\xe}{\xv{#3}}
+    \node[lab, anchor=east] at (\X-1.2,#1) {#2};
+    \fill[#5] (\X,#1+1.15) rectangle (\xe,#1-1.15);
+    \node[num, anchor=west, fill=white, inner xsep=0.5pt, inner ysep=0.4pt] at (\xe+0.6,#1) {#4};
+  }
+  \row{0}{GPTQ W4A16}{0.0541}{0.054 (5.70\%)}{bzbase}
+  \row{-\p}{AWQ W4A16}{0.050}{0.050 (5.42\%)}{bzbase}
+  \row{-2*\p}{AutoRound W4A16}{0.0417}{0.042 (4.96\%)}{bzbase}
+  \row{-3.3*\p}{INT8 W8A8 \textperiodcentered{} 5.51 GB}{0.011}{0.011 (2.42\%)}{bzbase}
+  \row{-4.3*\p}{Glaze v2, in-domain}{0.0143}{0.014 (3.29\%)}{bzglaze}
+  \row{-5.6*\p}{Blaze-Q, 4/8-bit kernels}{0.0235}{0.024 (3.85\%)}{bzaccl}
+  \row{-6.6*\p}{Blaze-Q, vision in BF16}{0.0071}{0.0071 (2.32\%)}{bzaccl}
+  \row{-7.6*\p}{6-bit RTN body, over size}{0.00483}{0.0048 (1.79\%)}{bzaccl}
+  \row{-8.6*\p}{6-bit GPTQ body, over size}{0.00269}{0.0027 (1.76\%)}{bzaccl}
+  \row{-9.9*\p}{Blaze-S \textperiodcentered{} 2.60 GB}{0.0418}{0.042 (4.98\%)}{bzacc}
+  \row{-10.9*\p}{\bfseries Blaze-Q}{0.00177}{\textcolor{bzacc}{\bfseries 0.0018 (1.42\%)}}{bzacc}
+\end{tikzpicture}

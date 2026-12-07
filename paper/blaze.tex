@@ -6,6 +6,11 @@
 \usepackage[T1]{fontenc}
 \usepackage{microtype}
 \usepackage{graphicx}
+\usepackage[scale=0.92]{sourcesanspro}
+\usepackage[scale=0.88]{sourcecodepro}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usetikzlibrary{patterns,patterns.meta,arrows.meta,calc,positioning,shapes.geometric}
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{xcolor}
@@ -14,13 +19,16 @@
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{float}
+\usepackage{xurl}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
 \definecolor{rust}{HTML}{B4461A}
 \setlist{nosep,leftmargin=1.2em}
+\raggedbottom
 \setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
 \setlength{\floatsep}{8pt plus 2pt minus 2pt}
 \setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\input{figures/style}
 \newcommand{\blaze}{Blaze}
 \newcommand{\bq}{Blaze-Q}
 \newcommand{\bs}{Blaze-S}
@@ -55,8 +63,8 @@ Four-bit weight quantization is judged at equal bits per layer, and its progress
 \begin{minipage}[t]{\columnwidth}
 \vspace{0pt}
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_teaser.pdf}
-\captionof{figure}{\textbf{Same bytes, different split.} (a)~A 4-bit export of Qwen3.5-4B spends a third of its file on a BF16 vocabulary table. \bq{} ladders the table and stores the vision tower at 8 bits, and spends the freed bytes on a 6/8-bit body at the same 3.78\,GB; \bs{} keeps the 4-bit body and banks them. (b)~Excess loss over BF16 on BF16's own answers: \bq{} drifts 30$\times$ less than GPTQ at equal size. Splits for \blaze{} are approximate.}
+\input{figures/fig_waffle}
+\captionof{figure}{\textbf{What a 4-bit Qwen3.5-4B checkpoint stores}, one cell per 10\,MB. A standard W4A16 export spends a third of its 3.78\,GB on a BF16 vocabulary table that doubles as the LM head. \bq{} ladders the table, stores the vision tower at 8 bits and spends the 1.18\,GB this frees on a 6/8-bit body at the same size, drifting 30$\times$ less; \bs{} keeps the 4-bit body and stores 31\% fewer bytes.}
 \label{fig:teaser}
 \end{minipage}
 \end{center}
@@ -84,8 +92,8 @@ Every number in this paper comes from 17 runs on one GPU, each traced to its rec
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_bytes.pdf}
-\caption{\textbf{The vocabulary is the largest byte pool in small Qwen3.5 exports.} (a)~A 3.78\,GB W4A16 export of Qwen3.5-4B: a third of the file is the BF16 vocabulary table. (b)~Its share of a standard W4A16 export across the family. The 0.8B to 4B models tie the table to the LM head; the 9B and 27B store two tables.}
+\input{figures/fig_family}
+\caption{\textbf{Same bytes, different split, across Qwen3.5.} Upper bar of each pair: a standard W4A16 export; lower bar: \bq{} at the same size, with the body's bits per weight on the right. Each pair is drawn to its own width. The 0.8B to 4B tie the table to the LM head; the 9B and 27B store two tables. Derived from the model configurations, which reproduce the measured 4B export to within 0.01\,GB; only the 2B and 4B were built. The 2B keeps its vision tower in BF16 and still fits an all-8-bit body.}
 \label{fig:bytes}
 \end{figure}
 
@@ -96,8 +104,8 @@ Every number in this paper comes from 17 runs on one GPU, each traced to its rec
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig_bits.pdf}
-\caption{\textbf{Bytes, not rounding, set the drift past four bits.} (a)~Excess loss over BF16 against bits per body weight (log scale). The dashed line divides AutoRound's 0.042 by 4 per added bit; INT8 W8A8 lies above it because its activations are quantized too. (b)~Bits per body weight each lever can add to Qwen3.5-4B at 3.78\,GB. Hatched bars are the ceilings WaterSIC~\cite{lifar2026watersic} proves for better scalar rounding and vector codes; solid bars are bytes that can actually be moved.}
+\input{figures/fig_bits}
+\caption{\textbf{Bytes, not rounding, set the drift past four bits.} (a)~Excess loss over BF16 against bits per body weight. The dashed line divides AutoRound's 0.042 by 4 per added bit; rounding to nearest at 4 and at 6 bits lands $19.5\times$ apart; \bq{} at 6.8 bits measures 0.0018 against the line's 0.0010. INT8 W8A8 lies above the line because its activations are quantized too. (b)~Bits per body weight each lever can add to Qwen3.5-4B at 3.78\,GB. Hatched bars are the ceilings WaterSIC~\cite{lifar2026watersic} proves for better scalar rounding and vector codes; solid bars are bytes that can actually be moved.}
 \label{fig:bits}
 \end{figure*}
 
@@ -107,8 +115,8 @@ Every number in this paper comes from 17 runs on one GPU, each traced to its rec
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_coverage.pdf}
-\caption{\textbf{Usage is concentrated, but its ranking depends on data.} Share of held-out tokens whose row is among the $K$ busiest, for rankings from the census, from chat and Wikipedia text alone, and from token-ID order, scored on BF16's benchmark answers; and for the census ranking on non-English text. The star is the multilingual census at $K$=65{,}536.}
+\input{figures/fig_vocab}
+\caption{\textbf{The vocabulary is mostly idle, and which rows are idle depends on the data.} (a)~All 248{,}320 rows sorted by use in the 42.3M-token census, 1{,}024 rows per bar: 80{,}010 are ever used, and the busiest 65{,}536 form the 8-bit rung. (b)~Share of held-out tokens whose row is among the $K$ busiest, for rankings from the census, from chat and Wikipedia text alone and from token-ID order, scored on BF16's benchmark answers, and for the census ranking scored on non-English text. The star is the multilingual census at $K$=65{,}536.}
 \label{fig:coverage}
 \end{figure}
 
@@ -119,12 +127,19 @@ Every number in this paper comes from 17 runs on one GPU, each traced to its rec
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig_pipeline.pdf}
-\caption{\textbf{\blaze{}.} The census and ladder are computed once per tokenizer and reused by every model that shares it; the byte market runs once per model and prices options by measured KL on generic text.}
+\input{figures/fig_pipeline}
+\caption{\textbf{\blaze{}.} Orange: the two stages \blaze{} adds to a standard post-training pipeline. The census and ladder run once per tokenizer and serve every model that shares it; the byte market runs once per model and prices options by measured KL on generic text. Nothing is trained.}
 \label{fig:pipeline}
 \end{figure*}
 
-\paragraph{Usage census and ladder.} Rows are renumbered by census frequency. The hot rung $H$ is the smallest prefix of the ranking that covers a share $c$ of census tokens, but never fewer than 65{,}536 rows; it is stored as symmetric INT8 with one BF16 scale per group of 128 entries (8-bit g128), and every other row as 4-bit g128. A 248{,}320-entry index map (1\,MB) carries token IDs into rung order and back. For Qwen3.5-4B, $|H|=65{,}536$ and the table shrinks from 1{,}271\,MB to 412\,MB. Tied models ladder the table once and serve it as both lookup and LM head; untied models ladder the head and keep the input table at 4 bits.
+\paragraph{Usage census and ladder.} Rows are renumbered by census frequency. The hot rung $H$ is the smallest prefix of the ranking that covers a share $c$ of census tokens, but never fewer than 65{,}536 rows; it is stored as symmetric INT8 with one BF16 scale per group of 128 entries (8-bit g128), and every other row as 4-bit g128. A 248{,}320-entry index map (1\,MB) carries token IDs into rung order and back. For Qwen3.5-4B, $|H|=65{,}536$ and the table shrinks from 1{,}271\,MB to 412\,MB (Fig.~\ref{fig:ladder}). Tied models ladder the table once and serve it as both lookup and LM head; untied models ladder the head and keep the input table at 4 bits.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig_ladder}
+\caption{\textbf{The ladder on Qwen3.5-4B}, to scale. The BF16 table becomes an 8-bit block of the busiest rows and a 4-bit block of the rest; the bytes it frees go to the body.}
+\label{fig:ladder}
+\end{figure}
 
 \paragraph{Units and the menu.} A unit is the set of Linear layers the serving engine fuses into one kernel call, so a precision choice never splits a fused projection. Qwen3.5-4B has 64: the token mixer (Gated DeltaNet~\cite{yang2024gateddeltanet} input and output projections, or attention) and the FFN of each of its 32 layers. Each unit takes one option from a menu of symmetric group-wise integer formats: 4, 6 or 8 bits with group 128.
 
@@ -179,8 +194,8 @@ INT8 W8A8 & 5.51 & 8 & 0.011 & 2.42\% & -- & -- \\
 \midrule
 GPTQ W4A16 & 3.78 & 4.12 & 0.054 & 5.70\% & 0.030 & 0.066 \\
 AWQ W4A16 & 3.79 & 4.12 & 0.050 & 5.42\% & -- & -- \\
-AutoRound W4A16 & 3.80 & 4.12 & 0.042 & 4.96\% & -- & -- \\
-Glaze v2\textsuperscript{†} & 3.80 & 4.83 & 0.014 & 3.29\% & -- & -- \\
+AutoRound W4A16 & 3.78 & 4.12 & 0.042 & 4.96\% & -- & -- \\
+Glaze v2\textsuperscript{†} & 3.77 & 4.83 & 0.014 & 3.29\% & -- & -- \\
 \textbf{\bq{}} & 3.78 & 6.8 & \textbf{0.0018} & \textbf{1.42\%} & \textbf{0.0021} & \textbf{0.0023} \\
 \midrule
 \textbf{\bs{}} & \textbf{2.60} & 4.12 & 0.042 & 4.98\% & -- & -- \\
@@ -192,8 +207,8 @@ At GPTQ W4A16's 3{,}780{,}662{,}272 bytes, \bq{} is 385\,KB smaller and drifts 3
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_drift.pdf}
-\caption{\textbf{Drift at equal size.} Excess loss over BF16 (log scale) and flip rate on BF16's 1{,}501 benchmark answers. Grey: baselines; dark blue: the in-domain reference; light orange: \blaze{} ablations; orange: \bq{} and \bs{}.}
+\input{figures/fig_drift}
+\caption{\textbf{Drift at equal size.} Excess loss over BF16 (log scale), with the flip rate in brackets, on BF16's 1{,}501 benchmark answers. Grey: published baselines; light grey: the in-domain reference; light orange: \blaze{} ablations, two of which store more bytes than W4A16; orange: \bq{} and \bs{}. The band is the draft's prediction for a 6-bit body, made before any GPU run.}
 \label{fig:drift}
 \end{figure}
 
@@ -201,8 +216,8 @@ At GPTQ W4A16's 3{,}780{,}662{,}272 bytes, \bq{} is 385\,KB smaller and drifts 3
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_radar.pdf}
-\caption{\textbf{The 13-task suite, scaled to BF16} (centre 86\%; WikiText-2 as inverse perplexity). All four checkpoints are 3.77--3.80\,GB. \bq{} is within a point of BF16 on 12 of 13 tasks; the exception is MathVista ($-1.1$, paired interval $-2.6$ to $+0.5$).}
+\input{figures/fig_suite}
+\caption{\textbf{The 13-task suite, as change from BF16} in points; WikiText-2 is BF16's perplexity minus the checkpoint's, so left is worse on every row. All five checkpoints are 3.77--3.79\,GB; the band is $\pm1$ point. \bq{} is within a point of BF16 on 12 of 13 tasks; the exception is MathVista ($-1.1$, paired interval $-2.6$ to $+0.5$).}
 \label{fig:radar}
 \end{figure}
 
@@ -220,8 +235,8 @@ At GPTQ W4A16's 3{,}780{,}662{,}272 bytes, \bq{} is 385\,KB smaller and drifts 3
 \midrule
 BF16 & 9.32 & 73.6 & 83.4 & 82.3 \\
 GPTQ W4A16 & 3.78 & 70.1 & 75.8 & 80.8 \\
-AutoRound W4A16 & 3.80 & 71.4 & 73.2 & 80.6 \\
-Glaze v2\textsuperscript{†} & 3.80 & 71.1 & 83.2 & 82.8 \\
+AutoRound W4A16 & 3.78 & 71.4 & 73.2 & 80.6 \\
+Glaze v2\textsuperscript{†} & 3.77 & 71.1 & 83.2 & 82.8 \\
 \textbf{\bq{}} & 3.78 & \textbf{73.6} & \textbf{83.0} & \textbf{82.4} \\
 \bq{}, 4/8-bit only & 3.77 & 71.2 & 80.4 & 81.3 \\
 \textbf{\bs{}} & \textbf{2.60} & 72.4 & 76.4 & 80.6 \\
@@ -256,8 +271,8 @@ Glaze v2\textsuperscript{†} & 3.77 & 2.91 & 0.0143 & 0.0144 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_frontier.pdf}
-\caption{\textbf{Size against drift.} Arrows: the ladder applied to published 4-bit checkpoints moves each 0.86\,GB to the left at unchanged drift. \bq{} is the lowest point at a W4A16 file's size; \bs{} the smallest at AutoRound's quality.}
+\input{figures/fig_frontier}
+\caption{\textbf{Size against drift.} Arrows: a published 4-bit export with only its vocabulary table laddered moves 0.86\,GB to the left at unchanged drift. \bq{} is the lowest point at a W4A16 file's size; \bs{} is the smallest file at AutoRound's quality.}
 \label{fig:frontier}
 \end{figure}
 
@@ -265,15 +280,15 @@ Glaze v2\textsuperscript{†} & 3.77 & 2.91 & 0.0143 & 0.0144 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_multilingual.pdf}
-\caption{\textbf{Drift outside the census's domain.} Excess loss on BF16's code and multilingual answers for GPTQ W4A16 and for \bq{} laddered from the English and from the multilingual census, at identical file size. Bengali and Telugu are omitted (re-tokenizing their stored answers does not reproduce the generated tokens).}
+\input{figures/fig_multilingual}
+\caption{\textbf{Drift outside the census's domain}, at identical file size: excess loss on BF16's code and multilingual answers for GPTQ W4A16 and for \bq{} laddered from the English census (ring) and from the multilingual census (dot, value on the right). Bengali and Telugu are omitted: re-tokenizing their stored answers does not reproduce the generated tokens.}
 \label{fig:multilingual}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_tasks.pdf}
-\caption{\textbf{Task accuracy off English.} Change from BF16 in points with paired 95\% intervals, on the prompts the drift above was measured on. Only \bq{}'s MGSM interval is centred on zero; GPTQ's lies wholly below it.}
+\input{figures/fig_tasks}
+\caption{\textbf{Task accuracy off English.} Change from BF16 in points with paired 95\% intervals, on the prompts the drift above was measured on. Only \bq{}'s MGSM interval is centred on zero; GPTQ's and \bs{}'s lie wholly below it.}
 \label{fig:tasks}
 \end{figure}
 
@@ -305,12 +320,12 @@ GPTQ W4A16 & 3.78 & 3.92 & 151 & 3{,}128 & 13.53 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig_serving.pdf}
-\caption{\textbf{What the bytes buy at serving time.} (a)~KV cache at a fixed memory budget; (b)~single-stream decode speed.}
-\label{fig:serving}
+\input{figures/fig_reads}
+\caption{\textbf{What one generated token reads}: the body plus the full LM head, one cell per 20\,MB, with measured single-stream speed on one A30. \bq{} reads 11\% more than a W4A16 export, as much as Glaze v2, and spends it on the body; \bs{} reads 28\% less and decodes 16\% faster.}
+\label{fig:reads}
 \end{figure}
 
-A 6-bit body reads about 10\% more bytes per decoded token than a 4-bit one; on the A30, \bq{} decodes a single stream 3\% slower than GPTQ and batches 9\% slower, in the same 3.92\,GB of GPU memory once the table is held once (Table~\ref{tab:serving}). Holding it once saved 0.41\,GB per 4B checkpoint (\bq{} 4.34 to 3.92\,GB, \bs{} 3.15 to 2.74\,GB) at unchanged speed. Total drift agrees to five decimals, but not every answer is bit-identical: per answer, losses move by about 0.0003 nats per token, as much as switching \bq{}'s body kernel does. The gathered rows are exact, so the difference arises after the lookup, most likely in how \texttt{torch.compile} fuses the first layer; we have not proven this. \bs{} reads fewer bytes per token than GPTQ and decodes 16\% faster; it leaves 1.49\,GiB more KV cache, room for 14.1 concurrent 32k-token requests against 12.7 (Fig.~\ref{fig:serving}). The extra cache does not shorten long batches: 64 prompts of 16{,}384 tokens take 114\,s in BF16 and about 130\,s on every 4- and 6-bit checkpoint, because long prefill is compute-bound and dequantization costs compute.
+A 6-bit body reads about 11\% more bytes per decoded token than a 4-bit one (Fig.~\ref{fig:reads}); on the A30, \bq{} decodes a single stream 3\% slower than GPTQ and batches 9\% slower, in the same 3.92\,GB of GPU memory once the table is held once (Table~\ref{tab:serving}). Holding it once saved 0.41\,GB per 4B checkpoint (\bq{} 4.34 to 3.92\,GB, \bs{} 3.15 to 2.74\,GB) at unchanged speed. Total drift agrees to five decimals, but not every answer is bit-identical: per answer, losses move by about 0.0003 nats per token, as much as switching \bq{}'s body kernel does. The gathered rows are exact, so the difference arises after the lookup, most likely in how \texttt{torch.compile} fuses the first layer; we have not proven this. \bs{} reads fewer bytes per token than GPTQ and decodes 16\% faster; it leaves 1.49\,GiB more KV cache, room for 14.1 concurrent 32k-token requests against 12.7 (Table~\ref{tab:serving}). The extra cache does not shorten long batches: 64 prompts of 16{,}384 tokens take 114\,s in BF16 and about 130\,s on every 4- and 6-bit checkpoint, because long prefill is compute-bound and dequantization costs compute.
 
 \subsection{A second model size}
 
@@ -331,7 +346,14 @@ GPTQ W4A16 & 2.389 & 0.073 & 6.78\% & 52.4 & 45.9 & 64.5 \\
 \end{tabular}
 \end{table}
 
-On Qwen3.5-2B the laddered table frees as many bytes as an all-8-bit body costs. \bq{} there is the ladder plus every body Linear at 8-bit g128, rounded to nearest: 432\,KB under GPTQ W4A16, with excess loss 0.0005 against 0.073 (Table~\ref{tab:2b}). GPTQ loses 12.2 points on MATH-500 and 10.6 on MMLU-Pro; \bq{} loses none. Its real format, served by the plugin, drifts as the fake-quantized export did to four decimals (0.000466 against 0.000459) and decodes a single stream at 229 tokens/s against GPTQ's 240 and BF16's 164. Those 2B speeds were measured with the table held twice (2.86\,GB of GPU weights against GPTQ's 2.52); the single-copy lookup is bit-exact at the 2B's block shapes but its memory and speed there are not yet measured.
+\begin{figure}[t]
+\centering
+\input{figures/fig_panel}
+\caption{\textbf{The reasoning panel on both sizes}: change from BF16 for GPTQ W4A16 (ring) and \bq{} (dot) at the same file size. MMLU-Pro is the fixed 1{,}001-question subset; the 4B's MMMU is from the full suite. Paired intervals are in Tables~\ref{tab:panel} and~\ref{tab:2b}.}
+\label{fig:panel}
+\end{figure}
+
+On Qwen3.5-2B the laddered table frees as many bytes as an all-8-bit body costs. \bq{} there is the ladder plus every body Linear at 8-bit g128, rounded to nearest: 432\,KB under GPTQ W4A16, with excess loss 0.0005 against 0.073 (Table~\ref{tab:2b}). GPTQ loses 12.2 points on MATH-500 and 10.6 on MMLU-Pro; \bq{} loses none (Fig.~\ref{fig:panel}). Its real format, served by the plugin, drifts as the fake-quantized export did to four decimals (0.000466 against 0.000459) and decodes a single stream at 229 tokens/s against GPTQ's 240 and BF16's 164. Those 2B speeds were measured with the table held twice (2.86\,GB of GPU weights against GPTQ's 2.52); the single-copy lookup is bit-exact at the 2B's block shapes but its memory and speed there are not yet measured.
 
 \section{Analysis}
 \label{sec:analysis}
@@ -364,8 +386,8 @@ Market, 4/8-bit menu only & at size & 0.0235 & 3.85\% \\
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig_units.pdf}
-\caption{\textbf{The byte market's view of Qwen3.5-4B.} Each of the 64 units (token mixer left, FFN right, per layer), priced by the KL it adds alone at 4 bits (log scale). Orange: the 23 units \bq{} raises from 6 to 8 bits (the first seven layers, eight more mixers and layer 31's FFN). Beyond the first layers, prices are flat, so no small set of units holds most of the error.}
+\input{figures/fig_market}
+\caption{\textbf{Two byte markets on Qwen3.5-4B, on one layer axis.} (a)~\bq{}'s: each of 64 units (token mixer, then FFN, per layer) priced by the KL it adds alone at 4 bits; orange units are raised from 6 to 8 bits (the first seven layers, eight more mixers and layer 31's FFN). Past the first layers prices are flat, so no small set of units holds most of the error. (b)~For comparison, Glaze v2's Fisher-priced choice over 152 finer units with 0.32\,GB to spend. A marks the attention layers; the others are Gated DeltaNet.}
 \label{fig:units}
 \end{figure*}
 
@@ -445,7 +467,7 @@ The paper is the archival record; these pages hold the same results in other for
 \begin{table}[H]
 \centering
 \small
-\begin{tabular}{@{}llp{0.56\textwidth}@{}}
+\begin{tabular}{@{}llp{0.55\textwidth}@{}}
 \toprule
 Page & Address & What it holds \\
 \midrule
@@ -456,8 +478,8 @@ Technical report~\cite{blaze2026techreport} & \texttt{/tech-report/} & This pape
 Scorecard~\cite{blaze2026scorecard} & \texttt{/blaze/scorecard.html} & Every Qwen3.5-4B and 2B checkpoint on every measure, with unmeasured cells left visible \\
 Status~\cite{blaze2026standing} & \texttt{/blaze/standing.html} & What is proven, what can be served today, what is in the way \\
 Code~\cite{blaze2026code} & \multicolumn{2}{l}{\url{https://github.com/imjohnzakkam/qwen35-compression}: method, plugin, run records, figure scripts} \\
-Baselines~\cite{kiln2026models,kiln2026evals} & \multicolumn{2}{l}{Hugging Face \texttt{lazybrick/Qwen3.5-4B-Kiln-*} and \texttt{lazybrick/kiln-evals}: GPTQ, AWQ, AutoRound,} \\
- & \multicolumn{2}{l}{INT8 W8A8 and Glaze v2 checkpoints, with per-sample outputs of every baseline} \\
+Baselines~\cite{kiln2026models,kiln2026evals} & \multicolumn{2}{l}{Hugging Face \texttt{lazybrick/Qwen3.5-4B-Kiln-*} and \texttt{lazybrick/kiln-evals}:} \\
+ & \multicolumn{2}{l}{GPTQ, AWQ, AutoRound, INT8 W8A8 and Glaze v2 checkpoints, with per-sample outputs} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -488,7 +510,7 @@ DocVQA & 95.3 & 95.3 & 94.8 & 95.1 & 95.3 & 95.4 & 95.5 & $+0.2$ \\
 TextVQA & 82.8 & 82.2 & 81.7 & 81.8 & 82.5 & 82.2 & 82.9 & $+0.1$ \\
 \midrule
 Within 1 point of BF16 & 13 & 9 & 3 & 5 & 7 & 10 & \textbf{12} & \\
-File size (GB) & 9.32 & 5.51 & 3.78 & 3.79 & 3.80 & 3.80 & 3.78 & \\
+File size (GB) & 9.32 & 5.51 & 3.78 & 3.79 & 3.78 & 3.77 & 3.78 & \\
 \bottomrule
 \end{tabular}
 \end{table}

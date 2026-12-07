@@ -1,0 +1,74 @@
+% Shared look for every figure: the research page's palette, redrawn for paper.
+% Warm greys for everything that is not Blaze, one orange for what Blaze changes.
+% Labels are set in Source Sans, numbers in Source Code Pro.
+
+\definecolor{bzink}{HTML}{1F1E1C}      % text
+\definecolor{bzmuted}{HTML}{77736B}    % secondary text, tick labels
+\definecolor{bzgrid}{HTML}{E8E4DC}     % grid lines
+\definecolor{bzrule}{HTML}{C9C3B8}     % axis lines, outlines
+\definecolor{bzbody}{HTML}{67645D}     % a 4-bit body
+\definecolor{bzdeep}{HTML}{2E2D2A}     % the vision tower
+\definecolor{bzvocab}{HTML}{ECE7DC}    % the BF16 vocabulary table
+\definecolor{bzvocabline}{HTML}{BEB7A8}
+\definecolor{bzladder}{HTML}{AEA89C}   % the laddered vocabulary
+\definecolor{bzacc}{HTML}{DD5534}      % bytes Blaze moved, and Blaze itself
+\definecolor{bzaccl}{HTML}{F0A58F}     % Blaze ablations
+\definecolor{bzaccsoft}{HTML}{FCEAE3}  % prediction bands
+\definecolor{bzbase}{HTML}{9A968E}     % baselines
+\definecolor{bzglaze}{HTML}{CBC6BC}    % the in-domain reference
+\definecolor{bzband}{HTML}{F3F1EC}     % the +-1 point band
+\definecolor{bzgA}{HTML}{D6D1C7}       % Glaze v2: 4-bit g32
+\definecolor{bzgB}{HTML}{A39E94}       % Glaze v2: 4-bit g64
+\definecolor{bzgC}{HTML}{67645D}       % Glaze v2: 4-bit g128
+
+\newcommand{\bzsf}{\sffamily\fontsize{7.3}{8.7}\selectfont}
+\newcommand{\bzsfb}{\sffamily\bfseries\fontsize{7.7}{9.1}\selectfont}
+\newcommand{\bztt}{\ttfamily\fontsize{6.5}{7.8}\selectfont}
+\newcommand{\bzttb}{\ttfamily\bfseries\fontsize{6.5}{7.8}\selectfont}
+\newcommand{\bzpanel}[1]{{\sffamily\bfseries\fontsize{7.7}{9.1}\selectfont #1}}
+
+\tikzset{
+  bz/.style={font=\bzsf, text=bzink, line cap=round, line join=round},
+  lab/.style={font=\bzsf, text=bzink, inner sep=0pt},
+  num/.style={font=\bztt, text=bzmuted, inner sep=0pt},
+  numk/.style={font=\bztt, text=bzink, inner sep=0pt},
+  numb/.style={font=\bzttb, text=bzink, inner sep=0pt},
+  numacc/.style={font=\bzttb, text=bzacc, inner sep=0pt},
+  head/.style={font=\bzsfb, text=bzink, inner sep=0pt},
+  gridline/.style={draw=bzgrid, line width=0.35pt},
+  axisline/.style={draw=bzrule, line width=0.45pt},
+  cell/.style={rounded corners=0.12mm},
+  swatch/.style={minimum width=2.1mm, minimum height=2.1mm, inner sep=0pt, rounded corners=0.25mm},
+}
+
+\pgfplotsset{
+  compat=1.18,
+  bzaxis/.style={
+    axis line style={bzrule, line width=0.45pt},
+    axis x line*=bottom, axis y line*=left,
+    tick style={draw=none},
+    major grid style={bzgrid, line width=0.35pt},
+    ticklabel style={font=\bztt, text=bzmuted, /pgf/number format/assume math mode=true},
+    label style={font=\bzsf, text=bzink},
+    every axis plot/.append style={line join=round},
+    legend style={draw=none, fill=none, font=\bzsf, text=bzink, row sep=-0.4pt,
+      legend cell align=left},
+    legend image post style={},
+    clip=false,
+  },
+}
+
+% A legend swatch at a point, followed by its label: \bzleg[extra fill options]{x,y}{color}{label}
+\newcommand{\bzleg}[4][]{%
+  \fill[#3, rounded corners=0.25mm, #1] ($(#2)+(0,-1.05mm)$) rectangle ++(2.1mm,2.1mm);%
+  \node[lab, anchor=west] at ($(#2)+(3.1mm,0)$) {#4};%
+}
+
+% Waffle cells numbered row by row: \bzcells{first}{last}{columns}{style}{top y}.
+% Uses \p (pitch) and \s (cell size), in the picture's units.
+\newcommand{\bzcells}[5]{%
+  \foreach \i in {#1,...,#2} {%
+    \pgfmathtruncatemacro{\bzc}{mod(\i,#3)}%
+    \pgfmathtruncatemacro{\bzr}{floor(\i/#3)}%
+    \path[cell, #4] (\bzc*\p, #5-\bzr*\p) rectangle ++(\s,-\s);%
+  }}

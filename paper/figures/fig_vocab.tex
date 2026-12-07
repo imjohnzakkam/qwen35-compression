@@ -1,0 +1,52 @@
+% Figure: (a) the 248,320 vocabulary rows sorted by census use, 1,024 rows a cell (243 cells):
+% the busiest 65,536 rows (64 cells) are the 8-bit rung, 80,010 rows (to cell 78) were used at least once.
+% (b) held-out coverage of the K busiest rows for four rankings (results.json: coverage).
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \definecolor{bzidle}{HTML}{E2DDD3}
+  \def\p{0.3457}  % 243 cells across 84 mm
+  \def\s{0.23}
+  \node[head, anchor=base west] at (0, 6.4) {(a) 248,320 rows, sorted by use};
+  % bracket above: \brk{x1}{x2}{y}{dir}
+  \newcommand{\brk}[4]{\draw[#4, line width=0.45pt] (#1,#3) -- ++(0,0.9) -- (#2,#3+0.9) -- ++(0,-0.9);}
+  \brk{0}{64*\p-0.12}{0.6}{bzacc}
+  \brk{64*\p+0.12}{243*\p}{0.6}{bzmuted}
+  \node[font=\bztt, text=bzacc, anchor=base west, inner sep=0pt] at (0, 2.2) {8-bit rung \textperiodcentered{} busiest 65,536};
+  \node[num, anchor=base east] at (243*\p, 2.2) {4-bit rung \textperiodcentered{} the other 182,784};
+  \foreach \i in {0,...,242} {
+    \ifnum\i<64 \def\c{bzacc}\else\ifnum\i<79 \def\c{bzladder}\else\def\c{bzidle}\fi\fi
+    \fill[\c] (\i*\p, 0) rectangle ++(\s, -6);
+  }
+  \draw[bzink, line width=0.45pt] (0,-6.6) -- ++(0,-0.9) -- (79*\p-0.12,-7.5) -- ++(0,0.9);
+  \draw[bzink, line width=0.45pt] (79*\p+0.12,-6.6) -- ++(0,-0.9) -- (243*\p,-7.5) -- ++(0,0.9);
+  \node[numk, anchor=base west] at (0, -10.6) {used at least once \textperiodcentered{} 80,010};
+  \node[numk, anchor=base east] at (243*\p, -10.6) {never used \textperiodcentered{} 168,310 \textperiodcentered{} 68\%};
+
+  % (b) coverage
+  \node[head, anchor=base west] at (0, -17.5) {(b) Held-out tokens whose row is among the busiest $K$};
+  \begin{axis}[bzaxis, at={(8.5mm,-21mm)}, anchor=north west, scale only axis,
+      width=68mm, height=40mm,
+      xmode=log, log basis x=2, xmin=0.85, xmax=75,
+      xtick={1,2,4,8,16,32,64}, xticklabels={1k,2k,4k,8k,16k,32k,64k},
+      ymin=0, ymax=100, ytick={0,25,50,75,100}, yticklabel={\pgfmathprintnumber{\tick}\%},
+      ymajorgrids, xlabel={$K$, rows kept (1k = 1,024)}, xlabel style={yshift=1.2mm},
+      legend style={at={(0.985,0.29)}, anchor=south east},
+    ]
+    \addplot[bzink, line width=1.05pt, mark=*, mark size=0.75pt] coordinates
+      {(1,75.62)(2,81.61)(4,86.42)(8,90.86)(16,94.74)(32,98.11)(64,99.88)};
+    \addlegendentry{census ranking, BF16's answers}
+    \addplot[bzbase, line width=0.7pt, mark=*, mark size=0.55pt] coordinates
+      {(1,60.84)(2,68.18)(4,73.17)(8,80.02)(16,87.65)(32,92.12)(64,98.32)};
+    \addlegendentry{chat and Wikipedia ranking}
+    \addplot[bzmuted, line width=0.7pt, dash pattern=on 2pt off 1.2pt] coordinates
+      {(1,63.73)(2,70.60)(4,76.49)(8,82.00)(16,89.18)(32,93.81)(64,98.04)};
+    \addlegendentry{token-ID order}
+    \addplot[bzacc, line width=1.05pt, mark=*, mark size=0.75pt] coordinates
+      {(1,9.54)(2,10.49)(4,11.39)(8,12.70)(16,14.35)(32,16.25)(64,26.52)};
+    \addlegendentry{census ranking, non-English text}
+    \addplot[only marks, bzacc, mark=star, mark size=2.2pt, line width=0.75pt] coordinates {(64,93.2)};
+    \addlegendentry{multilingual census, non-English}
+    \node[font=\bztt, text=bzacc, anchor=west, inner sep=0pt] at (axis cs:68,92.2) {93.2\%};
+    \node[font=\bztt, text=bzacc, anchor=west, inner sep=0pt] at (axis cs:68,26.5) {26.5\%};
+    \node[numk, anchor=west] at (axis cs:68,100.5) {99.88\%};
+  \end{axis}
+\end{tikzpicture}

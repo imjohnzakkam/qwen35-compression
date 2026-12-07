@@ -1,0 +1,38 @@
+% Figure: task accuracy off English, change from BF16 with paired 95% bootstrap intervals
+% (2,000 resamples) on the prompts the drift was measured on (results.json: tasks).
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\X{24}  \def\W{40}  \def\lo{-11}  \def\hi{9.5}
+  \newcommand{\xv}[1]{\X+(#1-\lo)/(\hi-\lo)*\W}
+  \def\top{1.6} \def\bot{-37.4}
+  \foreach \v in {-10,-5,0,5} {
+    \pgfmathsetmacro{\xx}{\xv{\v}}
+    \draw[gridline] (\xx,\top) -- (\xx,\bot);
+    \node[num, anchor=north] at (\xx,\bot-1) {\ifnum\v>0 +\fi\v};
+  }
+  \pgfmathsetmacro{\xz}{\xv{0}}
+  \draw[bzink!55, line width=0.5pt] (\xz,\top) -- (\xz,\bot);
+  \node[lab, anchor=north] at (\X+\W/2,\bot-4.4) {change from BF16, points};
+  % \ci{y}{label}{delta}{low}{high}{color}{text}
+  \newcommand{\ci}[7]{%
+    \pgfmathsetmacro{\xa}{\xv{#4}}\pgfmathsetmacro{\xb}{\xv{#5}}\pgfmathsetmacro{\xc}{\xv{#3}}
+    \node[lab, anchor=east] at (\X-1.5,#1) {#2};
+    \draw[#6, line width=1.1pt] (\xa,#1) -- (\xb,#1);
+    \node[circle, fill=#6, draw=white, line width=0.3pt, inner sep=0pt, minimum size=1.9mm] at (\xc,#1) {};
+    \node[font=\bztt, text=#6, anchor=east, inner sep=0pt] at (84.5,#1) {#7};
+  }
+  \node[head, anchor=base west] at (0,-0.2) {MGSM, 10 other languages};
+  \node[num, anchor=base east] at (84.5,-0.2) {BF16 65.2};
+  \ci{-3.4}{GPTQ W4A16}{-6.2}{-9.8}{-2.4}{bzbase}{$-$6.2 [$-$9.8, $-$2.4]}
+  \ci{-6.6}{Blaze-Q}{0.0}{-3.2}{3.0}{bzacc}{\bfseries 0.0 [$-$3.2, +3.0]}
+  \ci{-9.8}{Blaze-S}{-5.2}{-8.4}{-1.8}{bzdeep}{$-$5.2 [$-$8.4, $-$1.8]}
+  \node[head, anchor=base west] at (0,-14.0) {HumanEval, 164 problems};
+  \node[num, anchor=base east] at (84.5,-14.0) {BF16 82.3};
+  \ci{-17.2}{GPTQ W4A16}{1.2}{-4.3}{6.7}{bzbase}{+1.2 [$-$4.3, +6.7]}
+  \ci{-20.4}{Blaze-Q}{0.6}{-4.3}{4.9}{bzacc}{\bfseries +0.6 [$-$4.3, +4.9]}
+  \ci{-23.6}{Blaze-S}{3.0}{-2.4}{8.5}{bzdeep}{+3.0 [$-$2.4, +8.5]}
+  \node[head, anchor=base west] at (0,-27.8) {MBPP, 200 problems};
+  \node[num, anchor=base east] at (84.5,-27.8) {BF16 61.5};
+  \ci{-31.0}{GPTQ W4A16}{1.5}{-4.5}{7.5}{bzbase}{+1.5 [$-$4.5, +7.5]}
+  \ci{-34.2}{Blaze-Q}{1.0}{-2.0}{4.0}{bzacc}{\bfseries +1.0 [$-$2.0, +4.0]}
+  \ci{-37.4+0.0}{Blaze-S}{-2.5}{-7.5}{2.5}{bzdeep}{$-$2.5 [$-$7.5, +2.5]}
+\end{tikzpicture}

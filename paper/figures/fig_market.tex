@@ -1,0 +1,67 @@
+% Figure: two byte markets on Qwen3.5-4B, on one layer axis.
+% (a) Blaze-Q: each of 64 units priced by the KL it adds alone at 4 bits (results.json: units);
+%     orange: the 23 units the market raises from 6 to 8 bits.
+% (b) Glaze v2 (our earlier, Fisher-priced market): its choice for each of 152 units.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\X{25}      % layer 0 starts
+  \def\q{4.68}    % pitch per layer
+  \def\H{30}      % height of panel (a)
+  \pgfmathsetmacro{\lo}{log10(0.001)}
+  \pgfmathsetmacro{\hi}{log10(0.03)}
+  \newcommand{\yv}[1]{\H*(log10(#1)-\lo)/(\hi-\lo)}
+
+  % (a) prices
+  \node[head, anchor=base west] at (0, \H+6.5) {(a) Blaze-Q: measured prices, and the 23 of 64 units the market raises from 6 to 8 bits};
+  \foreach \v/\t in {0.001/0.001, 0.003/0.003, 0.01/0.01, 0.03/0.03} {
+    \pgfmathsetmacro{\yy}{\yv{\v}}
+    \draw[gridline] (\X-1.2,\yy) -- (\X+32*\q,\yy);
+    \node[num, anchor=east] at (\X-2,\yy) {\t};
+  }
+  \node[lab, anchor=south, rotate=90] at (5.5,\H/2) {KL added alone at 4 bits};
+  \foreach \l/\m/\me/\f/\fe in {0/0.02106/1/0.00433/1,1/0.00975/1/0.00513/1,2/0.00672/1/0.00581/1,3/0.00880/1/0.00479/1,4/0.00431/1/0.00374/1,5/0.00479/1/0.00387/1,6/0.00498/1/0.00364/1,7/0.00419/1/0.00240/0,8/0.00287/1/0.00225/0,9/0.00205/0/0.00210/0,10/0.00214/1/0.00224/0,11/0.00346/1/0.00182/0,12/0.00177/0/0.00180/0,13/0.00151/0/0.00166/0,14/0.00203/0/0.00185/0,15/0.00317/1/0.00171/0,16/0.00153/0/0.00157/0,17/0.00135/0/0.00167/0,18/0.00177/0/0.00248/0,19/0.00329/1/0.00210/0,20/0.00133/0/0.00185/0,21/0.00126/0/0.00190/0,22/0.00120/0/0.00251/0,23/0.00194/0/0.00209/0,24/0.00146/0/0.00203/0,25/0.00143/0/0.00211/0,26/0.00119/0/0.00250/0,27/0.00242/1/0.00226/0,28/0.00124/0/0.00206/0,29/0.00109/0/0.00209/0,30/0.00152/0/0.00219/0,31/0.00311/1/0.00606/1} {
+    \pgfmathsetmacro{\ym}{\yv{\m}}
+    \pgfmathsetmacro{\yf}{\yv{\f}}
+    \ifnum\me=1 \def\cm{bzacc}\else\def\cm{bzbody}\fi
+    \ifnum\fe=1 \def\cf{bzacc}\else\def\cf{bzladder}\fi
+    \fill[\cm] (\X+\l*\q+0.25,0) rectangle ++(1.85,\ym);
+    \fill[\cf] (\X+\l*\q+2.25,0) rectangle ++(1.85,\yf);
+  }
+  \draw[axisline] (\X-1.2,0) -- (\X+32*\q,0);
+  \bzleg{\X+80,\H+2.2}{bzbody}{token mixer, 6-bit}
+  \bzleg{\X+108,\H+2.2}{bzladder}{FFN, 6-bit}
+  \bzleg{\X+127,\H+2.2}{bzacc}{raised to 8 bits}
+
+  % layer axis
+  \foreach \l in {0,...,31} {
+    \pgfmathtruncatemacro{\att}{mod(\l,4)==3}
+    \ifnum\att=1 \node[num] at (\X+\l*\q+2.17,-2.6) {A}; \fi
+  }
+  \node[num, anchor=east] at (\X-2,-2.6) {attention layer};
+
+  % (b) Glaze v2
+  \def\Y{-7.5}
+  \node[head, anchor=base west] at (0, \Y-0.6) {(b) Glaze v2, for comparison: Fisher-priced, 152 units, 0.32 GB to spend; 27 of its 40 8-bit picks sit in layers 0--7};
+  \newcommand{\glazerow}[3]{% row index, label, codes
+    \pgfmathsetmacro{\yy}{\Y-3.2-#1*4.1}
+    \node[lab, anchor=east] at (\X-2,\yy-1.6) {#2};
+    \foreach \c [count=\l from 0] in {#3} {
+      \if\c N \path[draw=bzrule, line width=0.3pt, dash pattern=on 0.6pt off 0.45pt, rounded corners=0.3mm] (\X+\l*\q+0.25,\yy) rectangle ++(3.85,-3.3);
+      \else
+        \if\c E \def\cc{bzacc}\fi \if\c A \def\cc{bzgA}\fi \if\c B \def\cc{bzgB}\fi \if\c C \def\cc{bzgC}\fi
+        \fill[\cc, rounded corners=0.3mm] (\X+\l*\q+0.25,\yy) rectangle ++(3.85,-3.3);
+      \fi
+    }}
+  \glazerow{0}{mixer in-proj}{E,E,E,E,E,E,E,E,A,A,A,A,A,B,A,A,B,B,B,A,C,C,C,B,C,C,C,B,C,C,C,B}
+  \glazerow{1}{DeltaNet a, b}{E,E,E,N,E,E,E,N,E,E,E,N,E,E,E,N,E,E,E,N,E,C,C,N,C,C,C,N,C,C,E,N}
+  \glazerow{2}{mixer out-proj}{E,E,E,E,E,E,E,E,A,A,A,E,A,A,A,A,A,A,A,E,A,A,B,A,B,C,C,A,B,C,A,A}
+  \glazerow{3}{FFN gate, up}{A,A,A,A,E,A,A,A,A,A,A,B,B,B,B,B,B,B,B,B,B,B,B,B,C,C,C,C,C,C,C,A}
+  \glazerow{4}{FFN down}{E,E,E,E,A,A,A,A,A,B,B,B,B,B,B,B,B,B,A,A,B,B,B,B,C,C,B,C,C,C,B,A}
+  \foreach \l in {0,4,8,12,16,20,24,28,31} \node[num] at (\X+\l*\q+2.17,\Y-26.4) {\l};
+  \node[num, anchor=east] at (\X-2,\Y-26.4) {layer};
+  \bzleg{\X+46,\Y-31}{bzacc}{8-bit}
+  \bzleg{\X+61,\Y-31}{bzgA}{4-bit g32}
+  \bzleg{\X+81,\Y-31}{bzgB}{4-bit g64}
+  \bzleg{\X+101,\Y-31}{bzgC}{4-bit g128}
+  \draw[bzrule, line width=0.3pt, dash pattern=on 0.6pt off 0.45pt, rounded corners=0.25mm] (\X+122,\Y-32.05) rectangle ++(2.1,2.1);
+  \node[lab, anchor=west] at (\X+125.1,\Y-31) {no such unit};
+\end{tikzpicture}

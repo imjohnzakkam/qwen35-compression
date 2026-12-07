@@ -1,0 +1,50 @@
+% Figure: what a 4-bit Qwen3.5-4B checkpoint stores, one cell per 10 MB.
+% Cell counts (10 MB each, 378 = the 3.78 GB W4A16 export): body 184, vision 67, BF16 vocabulary 127.
+% Blaze-Q: body 184 + 118 moved into the body + 8-bit vision 35 + ladder 41.
+% Blaze-S: body 184 + vision 35 + ladder 41, 118 not stored.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\p{1.556}  % cell pitch, mm: 54 cells across 84 mm
+  \def\s{1.27}   % cell size, mm
+  \tikzset{
+    w-body/.style={fill=bzbody},
+    w-move/.style={fill=bzacc},
+    w-vision/.style={fill=bzdeep},
+    w-vocab/.style={fill=bzvocab, draw=bzvocabline, line width=0.18pt},
+    w-ladder/.style={fill=bzladder},
+    w-empty/.style={draw=bzrule, line width=0.22pt, dash pattern=on 0.35pt off 0.3pt},
+  }
+  \def\W{83.75}
+
+  % Standard 4-bit export
+  \node[head, anchor=base west] at (0, 0) {Standard 4-bit export};
+  \node[num, anchor=base east] at (\W, 0) {3.78 GB \textperiodcentered{} body 4.1 bits \textperiodcentered{} excess loss 0.054};
+  \bzcells{0}{183}{54}{w-body}{-1.6}
+  \bzcells{184}{250}{54}{w-vision}{-1.6}
+  \bzcells{251}{377}{54}{w-vocab}{-1.6}
+
+  % Blaze-Q
+  \node[head, anchor=base west] at (0, -15.5) {Blaze-Q \textperiodcentered{} same size};
+  \node[num, anchor=base east] at (\W, -15.5) {3.78 GB \textperiodcentered{} body 6.8 bits \textperiodcentered{} excess loss \textcolor{bzacc}{\bfseries 0.0018}};
+  \bzcells{0}{183}{54}{w-body}{-17.1}
+  \bzcells{184}{301}{54}{w-move}{-17.1}
+  \bzcells{302}{336}{54}{w-vision}{-17.1}
+  \bzcells{337}{377}{54}{w-ladder}{-17.1}
+
+  % Blaze-S
+  \node[head, anchor=base west] at (0, -31) {Blaze-S \textperiodcentered{} same quality};
+  \node[num, anchor=base east] at (\W, -31) {\textcolor{bzacc}{\bfseries 2.60 GB} \textperiodcentered{} body 4.1 bits \textperiodcentered{} excess loss 0.042};
+  \bzcells{0}{183}{54}{w-body}{-32.6}
+  \bzcells{184}{218}{54}{w-vision}{-32.6}
+  \bzcells{219}{259}{54}{w-ladder}{-32.6}
+  \bzcells{260}{377}{54}{w-empty}{-32.6}
+
+  % Legend
+  \bzleg{0,-46.2}{bzbody}{body, 4-bit}
+  \bzleg{25,-46.2}{bzacc}{moved into the body}
+  \bzleg{57,-46.2}{bzdeep}{vision tower}
+  \bzleg[draw=bzvocabline, line width=0.18pt]{0,-50.2}{bzvocab}{vocabulary, BF16}
+  \bzleg{25,-50.2}{bzladder}{vocabulary ladder}
+  \draw[bzrule, line width=0.3pt, dash pattern=on 0.5pt off 0.4pt, rounded corners=0.25mm] (57,-51.25) rectangle ++(2.1,2.1);
+  \node[lab, anchor=west] at (60.1,-50.2) {not stored};
+  \node[num, anchor=base west] at (0,-55.6) {each cell is 10 MB; the table doubles as the LM head};
+\end{tikzpicture}

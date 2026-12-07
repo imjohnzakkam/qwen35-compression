@@ -1,0 +1,39 @@
+% Figure: Blaze's five stages. Stages Blaze adds (the ladder and the byte market) in orange.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\w{32.4}   % box width
+  \def\g{3.9}    % gap
+  \def\h{18.6}   % box height
+  \newcommand{\stage}[5]{% index, title, description lines, unused, new?
+    \pgfmathsetmacro{\x}{(#1-1)*(\w+\g)}
+    \ifnum#5=1
+      \path[fill=bzaccsoft, draw=bzacc, line width=0.6pt, rounded corners=1.2mm] (\x,0) rectangle ++(\w,-\h);
+      \node[circle, fill=bzacc, text=white, font=\bzttb, inner sep=0pt, minimum size=3.6mm] at (\x+3.6,-3.7) {#1};
+    \else
+      \path[fill=white, draw=bzrule, line width=0.6pt, rounded corners=1.2mm] (\x,0) rectangle ++(\w,-\h);
+      \node[circle, fill=bzbody, text=white, font=\bzttb, inner sep=0pt, minimum size=3.6mm] at (\x+3.6,-3.7) {#1};
+    \fi
+    \node[head, anchor=base west] at (\x+6.6,-4.75) {#2};
+    \node[lab, anchor=north west, align=left] at (\x+2.1,-7.6) {#3};
+    \ifnum#1<5
+      \draw[-{Stealth[length=1.7mm, width=1.4mm]}, bzbody, line width=0.6pt] (\x+\w+0.7,-\h/2) -- ++(\g-1.4,0);
+    \fi
+  }
+  \stage{1}{Usage census}{count each of 248,320 rows\\in 42.3M tokens of public\\text and BF16 answers}{}{0}
+  \stage{2}{Vocabulary ladder}{busiest 65,536 rows at 8 bits,\\the rest at 4 bits:\\1,271\,$\to$\,412 MB on the 4B}{}{1}
+  \stage{3}{Units and menu}{64 units, one per fused\\kernel call; each 4, 6 or\\8 bits with group 128}{}{0}
+  \stage{4}{Byte market}{price: the KL a unit adds\\alone, on generic text;\\knapsack at a fixed size}{}{1}
+  \stage{5}{Round and serve}{GPTQ on generic text;\\compressed-tensors export;\\vLLM plugin, stock kernels}{}{0}
+
+  % what runs how often
+  \newcommand{\runs}[4]{% from x, to x, label, color
+    \draw[#4, line width=0.5pt] (#1,-\h-2.2) -- ++(0,-1) -- (#2,-\h-3.2) -- ++(0,1);
+    \node[font=\bztt, text=#4, anchor=north, inner sep=0pt] at ({(#1+#2)/2},-\h-4.4) {#3};
+  }
+  \runs{0}{2*\w+\g}{once per tokenizer, on a CPU, for every Qwen3.5 size}{bzmuted}
+  \runs{2*\w+2*\g}{4*\w+3*\g}{once per model: about an A30-hour on the 4B}{bzmuted}
+  \runs{4*\w+4*\g}{5*\w+4*\g}{once per export}{bzmuted}
+  \node[font=\bztt, text=bzacc, anchor=south, inner sep=0pt] at ({3*\w+2.5*\g+0.5*\w},1.6) {input: the byte budget $B$};
+  \draw[-{Stealth[length=1.5mm, width=1.3mm]}, bzacc, line width=0.55pt] ({3*\w+3*\g+0.5*\w},1.3) -- ++(0,-1.1);
+  \node[font=\bztt, text=bzmuted, anchor=south, inner sep=0pt] at (0.5*\w,1.6) {input: a BF16 checkpoint};
+  \draw[-{Stealth[length=1.5mm, width=1.3mm]}, bzmuted, line width=0.55pt] (0.5*\w,1.3) -- ++(0,-1.1);
+\end{tikzpicture}

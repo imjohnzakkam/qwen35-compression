@@ -1,0 +1,23 @@
+% Figure: the 4B's vocabulary table before and after the ladder, to scale in MB.
+% BF16: 248,320 x 2,560 x 2 B = 1,271 MB. 8-bit rung: 65,536 rows + BF16 scales per 128 = 170 MB.
+% 4-bit rung: 182,784 rows = 241 MB. Index map 1 MB. Freed: 859 MB.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\W{83.75}
+  \pgfmathsetmacro{\a}{170/1271*\W}
+  \pgfmathsetmacro{\b}{241/1271*\W}
+  \node[numk, anchor=base west] at (0, 0) {BF16 table \textperiodcentered{} 248,320 rows $\times$ 2,560 $\times$ 16 bits};
+  \node[numk, anchor=base east] at (\W, 0) {1,271 MB};
+  \fill[bzvocab, draw=bzvocabline, line width=0.25pt, rounded corners=0.5mm] (0,-1.6) rectangle (\W,-5.6);
+
+  \node[numk, anchor=base west] at (0, -10) {Blaze ladder \textperiodcentered{} 412 MB};
+  \node[font=\bztt, text=bzacc, anchor=base east, inner sep=0pt] at (\W, -10) {859 MB moved into the body};
+  \fill[bzacc, rounded corners=0.5mm] (0,-11.6) rectangle (\a-0.4,-15.6);
+  \fill[bzladder, rounded corners=0.5mm] (\a+0.4,-11.6) rectangle (\a+\b,-15.6);
+  \draw[bzacc, line width=0.45pt, dash pattern=on 1.4pt off 0.9pt, rounded corners=0.5mm]
+    (\a+\b+0.8,-11.6) rectangle (\W,-15.6);
+  \node[font=\bztt, text=bzacc, inner sep=0pt] at ({(\a+\b+0.8+\W)/2}, -13.6) {freed};
+
+  \bzleg{0,-20.2}{bzacc}{8-bit rung \textperiodcentered{} 65,536 rows \textperiodcentered{} 170 MB}
+  \bzleg{45,-20.2}{bzladder}{4-bit rung \textperiodcentered{} 182,784 rows \textperiodcentered{} 241 MB}
+  \node[num, anchor=base west] at (0, -25.4) {plus a 1 MB index map from token IDs to rung order and back};
+\end{tikzpicture}

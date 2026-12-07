@@ -1,0 +1,57 @@
+% Figure: for each Qwen3.5 size, a standard W4A16 export (top bar) against Blaze-Q at the same size
+% (bottom bar), each pair drawn to its own width. GB from the model configurations; the 4B matches
+% the measured export to 0.01 GB. The 2B keeps its vision tower in BF16; the 0.8B has headroom left.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\X{21}    % bars start
+  \def\B{47}    % bar width
+  \def\h{2.5}   % bar height
+  \tikzset{
+    f-body/.style={fill=bzbody}, f-move/.style={fill=bzacc}, f-vision/.style={fill=bzdeep},
+    f-vocab/.style={fill=bzvocab, draw=bzvocabline, line width=0.18pt},
+    f-ladder/.style={fill=bzladder},
+    f-spare/.style={draw=bzrule, line width=0.3pt, dash pattern=on 0.6pt off 0.45pt},
+  }
+  % \seg{y}{total}{list of style/GB}: one bar of segments
+  \newcommand{\seg}[3]{%
+    \def\x{0}%
+    \foreach \st/\gb in {#3} {%
+      \pgfmathsetmacro{\w}{\gb/#2*\B}%
+      \path[f-\st] (\X+\x+0.12, #1) rectangle ++(\w-0.24, -\h);%
+      \pgfmathsetmacro{\x}{\x+\w}\xdef\x{\x}%
+    }}
+  \newcommand{\model}[7]{% y, name, size note, total, standard parts, blaze parts, blaze bits
+    \node[head, anchor=base west] at (0, #1-2.1) {#2};
+    \node[num, anchor=base west] at (0, #1-5.4) {#3};
+    \seg{#1}{#4}{#5}
+    \seg{#1-3.3}{#4}{#6}
+    \node[num, anchor=west] at (\X+\B+1.4, #1-1.25) {4.1 bits};
+    \node[numb, anchor=west] at (\X+\B+1.4, #1-4.55) {#7};
+  }
+  \node[num, anchor=base west] at (\X, 3.2) {upper: W4A16 \textperiodcentered{} lower: Blaze-Q};
+  \node[num, anchor=base west] at (\X+\B+1.4, 3.2) {body};
+
+  \model{0}{Qwen3.5-0.8B}{0.97 GB \textperiodcentered{} tied}{0.966}%
+    {body/0.257,vocab/0.509,vision/0.201}%
+    {body/0.257,move/0.248,ladder/0.165,vision/0.102,spare/0.194}{8.0 bits}
+  \model{-10}{Qwen3.5-2B}{2.39 GB \textperiodcentered{} tied}{2.387}%
+    {body/0.708,vocab/1.017,vision/0.662}%
+    {body/0.708,move/0.686,ladder/0.329,vision/0.662}{8.0 bits}
+  \model{-20}{Qwen3.5-4B}{3.78 GB \textperiodcentered{} tied}{3.778}%
+    {body/1.840,vocab/1.271,vision/0.667}%
+    {body/1.840,move/1.188,ladder/0.412,vision/0.338}{6.8 bits}
+  \model{-30}{Qwen3.5-9B}{8.55 GB \textperiodcentered{} untied}{8.547}%
+    {body/3.567,vocab/4.068,vision/0.911}%
+    {body/3.567,move/3.334,ladder/1.183,vision/0.463}{8.0 bits}
+  \model{-40}{Qwen3.5-27B}{18.56 GB \textperiodcentered{} untied}{18.562}%
+    {body/12.556,vocab/5.086,vision/0.921}%
+    {body/12.556,move/4.060,ladder/1.479,vision/0.468}{5.5 bits}
+
+  % Legend
+  \bzleg{0,-50.5}{bzbody}{body}
+  \bzleg{14,-50.5}{bzacc}{moved into the body}
+  \bzleg[draw=bzvocabline, line width=0.18pt]{43,-50.5}{bzvocab}{vocabulary, BF16}
+  \bzleg{0,-54.5}{bzladder}{ladder}
+  \bzleg{14,-54.5}{bzdeep}{vision tower}
+  \draw[bzrule, line width=0.3pt, dash pattern=on 0.6pt off 0.45pt, rounded corners=0.25mm] (43,-55.55) rectangle ++(2.1,2.1);
+  \node[lab, anchor=west] at (46.1,-54.5) {unused headroom};
+\end{tikzpicture}

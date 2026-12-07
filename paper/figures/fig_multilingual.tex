@@ -1,0 +1,42 @@
+% Figure: excess loss on BF16's code and multilingual answers, per language (results.json: domains).
+% Bengali and Telugu are left out: re-tokenizing their stored answers does not reproduce the tokens.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\X{24}  \def\W{48}
+  \def\lo{-3.56}  \def\hi{-0.75}
+  \newcommand{\xv}[1]{\X+(log10(#1)-\lo)/(\hi-\lo)*\W}
+  \def\top{1.9} \def\bot{-36.6}
+  \foreach \v/\t in {0.0003/0.0003,0.001/0.001,0.003/0.003,0.01/0.01,0.03/0.03,0.1/0.1} {
+    \pgfmathsetmacro{\xx}{\xv{\v}}
+    \draw[gridline] (\xx,\top) -- (\xx,\bot);
+    \node[num, anchor=north] at (\xx,\bot-1) {\t};
+  }
+  \node[lab, anchor=north] at (\X+\W/2,\bot-4.4) {excess loss on BF16's answers (log)};
+  \node[num, anchor=base east] at (84.5,\top+0.6) {Blaze-Q};
+  \newcommand{\lang}[6]{% y, label, GPTQ, Blaze-Q English ladder, Blaze-Q, text
+    \pgfmathsetmacro{\xa}{\xv{#3}}\pgfmathsetmacro{\xb}{\xv{#4}}\pgfmathsetmacro{\xc}{\xv{#5}}
+    \node[lab, anchor=east] at (\X-1.5,#1) {#2};
+    \draw[bzaccl, line width=0.7pt] (\xb,#1) -- (\xc,#1);
+    \node[circle, fill=bzbase, inner sep=0pt, minimum size=1.6mm] at (\xa,#1) {};
+    \node[circle, draw=bzacc, fill=white, line width=0.5pt, inner sep=0pt, minimum size=1.5mm] at (\xb,#1) {};
+    \node[circle, fill=bzacc, draw=white, line width=0.3pt, inner sep=0pt, minimum size=1.9mm] at (\xc,#1) {};
+    \node[numacc, anchor=east] at (84.5,#1) {#6};
+  }
+  \lang{0.00}{Thai}{0.10862}{0.02757}{0.00704}{0.0070}
+  \lang{-3.30}{Japanese}{0.09252}{0.00815}{0.00581}{0.0058}
+  \lang{-6.60}{Chinese}{0.05465}{0.00671}{0.00497}{0.0050}
+  \lang{-9.90}{Russian}{0.05517}{0.00586}{0.00365}{0.0037}
+  \lang{-13.20}{Swahili}{0.12665}{0.00583}{0.00528}{0.0053}
+  \lang{-16.50}{French}{0.05368}{0.00334}{0.00288}{0.0029}
+  \lang{-19.80}{Spanish}{0.04472}{0.00301}{0.00301}{0.0030}
+  \lang{-23.10}{German}{0.05771}{0.00196}{0.00048}{0.0005}
+  \lang{-26.40}{English}{0.02584}{0.00100}{0.00113}{0.0011}
+  \lang{-30.90}{all 11 languages}{0.06550}{0.00505}{0.00234}{0.0023}
+  \lang{-34.20}{code}{0.03032}{0.00202}{0.00212}{0.0021}
+  % legend
+  \node[circle, fill=bzbase, inner sep=0pt, minimum size=1.6mm] at (1,6.6) {};
+  \node[lab, anchor=west] at (2.4,6.6) {GPTQ W4A16};
+  \node[circle, draw=bzacc, fill=white, line width=0.5pt, inner sep=0pt, minimum size=1.5mm] at (23,6.6) {};
+  \node[lab, anchor=west] at (24.4,6.6) {Blaze-Q, English census};
+  \node[circle, fill=bzacc, inner sep=0pt, minimum size=1.9mm] at (57,6.6) {};
+  \node[lab, anchor=west] at (58.4,6.6) {multilingual census};
+\end{tikzpicture}

@@ -1,0 +1,60 @@
+% Figure: (a) excess loss against bits per body weight, with the 4x-per-bit rule through AutoRound
+% (0.0417 x 4^-(b-4.12)); round-to-nearest at 4 and 6 bits (0.0943, 0.00483: 19.5x apart);
+% Blaze-Q measured 0.0018 at 6.8 bits against the rule's 0.0010. (b) bits each lever can add.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \node[head, anchor=base west] at (0, 4) {(a) Excess loss against bits per body weight};
+  \begin{axis}[bzaxis, at={(10mm,0)}, anchor=north west, scale only axis,
+      width=98mm, height=47mm,
+      xmin=3.9, xmax=8.45, xtick={4,5,6,7,8}, xticklabels={4 bits,5 bits,6 bits,7 bits,8 bits},
+      ymode=log, ymin=6.5e-4, ymax=0.14,
+      ytick={0.001,0.003,0.01,0.03,0.1}, yticklabels={0.001,0.003,0.01,0.03,0.1},
+      ymajorgrids, xmajorgrids,
+      ylabel={excess loss (nats/token)}, ylabel style={yshift=-1mm},
+    ]
+    \addplot[bzmuted, line width=0.6pt, dash pattern=on 2.2pt off 1.4pt, domain=3.9:7.12, samples=2]
+      {0.0417*4^(-(x-4.12))};
+    \draw[bzacc, line width=0.55pt, dash pattern=on 1.6pt off 1.1pt] (axis cs:6.8,6.5e-4) -- (axis cs:6.8,0.14);
+    \node[font=\bzttb, text=bzacc, anchor=north west, inner sep=0pt] at (axis cs:6.86,0.125) {Blaze-Q budget \textperiodcentered{} 6.8 bits};
+    \node[num, anchor=west] at (axis cs:4.0,0.0012) {dashed: 0.042 $\div$ 4 per added bit};
+    % round to nearest
+    \addplot[only marks, mark=x, mark size=1.7pt, bzmuted, line width=0.6pt] coordinates {(4.125,0.0943)(6.125,0.00483)};
+    \node[num, anchor=west] at (axis cs:4.22,0.0943) {round to nearest: 19.5$\times$ per 2 bits};
+    % baselines
+    \addplot[only marks, mark=*, mark size=1.45pt, bzbase, draw=white, line width=0.3pt] coordinates {(4.12,0.0541)(4.12,0.050)(4.12,0.0417)};
+    \node[numk, anchor=west] at (axis cs:4.24,0.046) {GPTQ, AWQ, AutoRound \textperiodcentered{} 4.12 bits};
+    % in-domain reference
+    \addplot[only marks, mark=*, mark size=1.6pt, fill=bzglaze, draw=bzbody, line width=0.45pt] coordinates {(4.83,0.0143)};
+    \node[numk, anchor=west] at (axis cs:4.95,0.0143) {Glaze v2, in-domain \textperiodcentered{} 0.014};
+    % INT8
+    \addplot[only marks, mark=*, mark size=1.6pt, fill=white, draw=bzink, line width=0.5pt] coordinates {(8.0,0.011)};
+    \node[num, anchor=south east, align=right, font=\bztt] at (axis cs:7.92,0.0125) {INT8 W8A8\\activations too};
+    % Blaze-Q
+    \addplot[only marks, mark=*, mark size=1.6pt, fill=white, draw=bzacc, line width=0.6pt] coordinates {(6.8,0.001015)};
+    \node[font=\bztt, text=bzacc, anchor=north east, inner sep=0pt] at (axis cs:6.74,0.00092) {rule: 0.0010};
+    \addplot[only marks, mark=*, mark size=2.0pt, bzacc, draw=white, line width=0.3pt] coordinates {(6.8,0.00177)};
+    \node[numacc, anchor=west] at (axis cs:6.92,0.00182) {Blaze-Q, measured: 0.0018};
+  \end{axis}
+
+  % (b) levers
+  \begin{scope}[xshift=116mm]
+    \def\k{23}  % mm per bit
+    \node[head, anchor=base west] at (0, 4) {(b) Bits per body weight, by lever};
+    \node[num, anchor=base west] at (0, 0.4) {Qwen3.5-4B, at 3.78 GB};
+    \foreach \v in {0,0.5,1,1.5,2} {
+      \draw[gridline] (\v*\k,-4) -- (\v*\k,-47);
+      \node[num, anchor=north] at (\v*\k,-48.6) {\v};
+    }
+    \draw[axisline] (0,-4) -- (0,-47);
+    \newcommand{\lever}[5]{% y, label, value, style, value label
+      \node[lab, anchor=base west] at (0.8,#1) {#2};
+      \path[#4] (0,#1-1.6) rectangle (#3*\k,#1-5.6);
+      \node[numk, anchor=west] at (#3*\k+1.2,#1-3.6) {#5};
+    }
+    \lever{-6.5}{better rounding, proven ceiling}{0.10}%
+      {draw=bzbase, line width=0.45pt, pattern={Lines[angle=45,distance=1.3pt,line width=0.35pt]}, pattern color=bzbase}{$\le$0.10}
+    \lever{-16.8}{vector codes, proven ceiling}{0.25}%
+      {draw=bzbase, line width=0.45pt, pattern={Lines[angle=45,distance=1.3pt,line width=0.35pt]}, pattern color=bzbase}{$\le$0.25}
+    \lever{-27.1}{8-bit vision tower}{0.73}{fill=bzbase}{0.73}
+    \lever{-37.4}{vocabulary ladder}{1.93}{fill=bzacc}{\textcolor{bzacc}{\bfseries 1.93}}
+  \end{scope}
+\end{tikzpicture}

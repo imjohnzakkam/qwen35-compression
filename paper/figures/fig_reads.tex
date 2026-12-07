@@ -1,0 +1,28 @@
+% Figure: weight bytes one generated token reads: the body plus the full LM head (the vision tower is
+% not read when decoding text). One cell is 20 MB. Speeds: one A30, vLLM 0.29, one stream.
+% Body 1.84 GB; moved: Glaze v2 0.32 GB, Blaze-Q 1.19 GB; head 1.27 GB in BF16, 0.41 GB laddered.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\p{0.4884}  % 172 cells across 84 mm
+  \def\s{0.33}
+  \newcommand{\reads}[8]{% y, name, body cells, moved cells, head cells, GB, speed, Blaze?
+    \ifnum#8=1 \node[head, anchor=base west] at (0,#1) {#2};
+    \else \node[lab, anchor=base west] at (0,#1) {#2};\fi
+    \ifnum#8=1 \node[numb, anchor=base east] at (84,#1) {#6 \textperiodcentered{} #7};
+    \else \node[num, anchor=base east] at (84,#1) {#6 \textperiodcentered{} #7};\fi
+    \pgfmathtruncatemacro{\a}{#3-1}
+    \pgfmathtruncatemacro{\b}{#3+#4-1}
+    \pgfmathtruncatemacro{\c}{#3+#4+#5-1}
+    \foreach \i in {0,...,\a} \fill[bzbody] (\i*\p,#1-1.3) rectangle ++(\s,-3.6);
+    \ifnum#4>0 \foreach \i in {#3,...,\b} \fill[bzacc] (\i*\p,#1-1.3) rectangle ++(\s,-3.6); \fi
+    \pgfmathtruncatemacro{\d}{#3+#4}
+    \foreach \i in {\d,...,\c} \fill[bzladder] (\i*\p,#1-1.3) rectangle ++(\s,-3.6);
+  }
+  \reads{0.0}{GPTQ or AutoRound W4A16}{92}{0}{64}{3.11 GB}{151 tokens/s}{0}
+  \reads{-8.4}{Glaze v2, in-domain}{92}{16}{64}{3.43 GB}{not measured}{0}
+  \reads{-16.8}{Blaze-Q}{92}{59}{21}{3.44 GB}{147 tokens/s}{1}
+  \reads{-25.2}{Blaze-S}{92}{0}{21}{2.25 GB}{175 tokens/s}{1}
+  \bzleg{0,-33.8}{bzbody}{body, 4-bit bytes}
+  \bzleg{25,-33.8}{bzacc}{bytes moved into the body}
+  \bzleg{59,-33.8}{bzladder}{LM head}
+  \node[num, anchor=base west] at (0,-38.6) {one cell = 20 MB; speeds on one A30, single stream};
+\end{tikzpicture}

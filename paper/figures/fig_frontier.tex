@@ -1,0 +1,57 @@
+% Figure: file size against excess loss (log). Arrows: a published export with only its vocabulary
+% laddered (results.json: drift_4b, kinds baseline/reference/addon/blaze). File sizes are the published files.
+\begin{tikzpicture}[bz, x=1mm, y=1mm]
+  \def\X{12}  \def\W{70}  \def\H{44}
+  \def\xlo{2.4}  \def\xhi{5.7}
+  \newcommand{\xv}[1]{\X+(#1-\xlo)/(\xhi-\xlo)*\W}
+  \newcommand{\yv}[1]{\H*(log10(#1)+3)/2}
+  \foreach \v/\t in {0.001/0.001,0.003/0.003,0.01/0.01,0.03/0.03,0.1/0.1} {
+    \pgfmathsetmacro{\yy}{\yv{\v}}
+    \draw[gridline] (\X,\yy) -- (\X+\W,\yy);
+    \node[num, anchor=east] at (\X-1,\yy) {\t};
+  }
+  \foreach \v in {2.5,3,3.5,4,4.5,5,5.5} {
+    \pgfmathsetmacro{\xx}{\xv{\v}}
+    \draw[gridline] (\xx,0) -- (\xx,\H);
+    \node[num, anchor=north] at (\xx,-1) {\v};
+  }
+  \draw[axisline] (\X,0) -- (\X+\W,0); \draw[axisline] (\X,0) -- (\X,\H);
+  \node[lab, anchor=north] at (\X+\W/2,-4.6) {file size (GB)};
+  \node[lab, anchor=south, rotate=90] at (1.2,\H/2) {excess loss (log)};
+  \tikzset{
+    pt/.style={circle, inner sep=0pt, minimum size=1.7mm, draw=white, line width=0.3pt},
+    ar/.style={-{Stealth[length=1.5mm, width=1.2mm]}, line width=0.55pt},
+  }
+    \coordinate (c0) at ({\xv{2.60}},{\yv{0.0418}});
+  \coordinate (c1) at ({\xv{2.91}},{\yv{0.0144}});
+  \coordinate (c2) at ({\xv{2.92}},{\yv{0.0417}});
+  \coordinate (c3) at ({\xv{2.92}},{\yv{0.0542}});
+  \coordinate (c4) at ({\xv{3.77}},{\yv{0.0143}});
+  \coordinate (c5) at ({\xv{3.77}},{\yv{0.0235}});
+  \coordinate (c6) at ({\xv{3.78}},{\yv{0.00177}});
+  \coordinate (c7) at ({\xv{3.78}},{\yv{0.0417}});
+  \coordinate (c8) at ({\xv{3.78}},{\yv{0.0541}});
+  \coordinate (c9) at ({\xv{5.51}},{\yv{0.011}});
+  % the ladder as an add-on
+  \draw[ar, bzbase] ([shift={(-1.4,0)}]c8) -- ([shift={(1.3,0)}]c3);
+  \draw[ar, bzbase] ([shift={(-1.4,0)}]c7) -- ([shift={(1.3,0)}]c2);
+  \draw[ar, bzglaze!80!bzbody] ([shift={(-1.4,0)}]c4) -- ([shift={(1.3,0)}]c1);
+  \node[num, anchor=south] at ({\xv{3.35}},{\yv{0.072}}) {ladder only: $-$0.86 GB, same drift};
+  \node[pt, fill=bzbase] at (c8) {};
+  \node[pt, fill=bzbase] at (c7) {};
+  \node[pt, fill=bzbase] at (c3) {};
+  \node[pt, fill=bzbase] at (c2) {};
+  \node[pt, fill=bzglaze, draw=bzbody, line width=0.45pt] at (c4) {};
+  \node[pt, fill=bzglaze, draw=bzbody, line width=0.45pt] at (c1) {};
+  \node[numk, anchor=west] at ([shift={(1.4,0.2)}]c8) {GPTQ};
+  \node[numk, anchor=west] at ([shift={(1.4,-0.4)}]c7) {AutoRound};
+  \node[numk, anchor=west] at ([shift={(1.4,0)}]c4) {Glaze v2, in-domain};
+  \node[pt, fill=bzaccl] at (c5) {};
+  \node[num, anchor=west] at ([shift={(1.4,0)}]c5) {Blaze-Q, 4/8-bit kernels};
+  \node[pt, fill=white, draw=bzink, line width=0.5pt, diamond, minimum size=2mm] at (c9) {};
+  \node[numk, anchor=east] at ([shift={(-1.9,0)}]c9) {INT8 W8A8};
+  \node[pt, fill=bzacc, minimum size=2.1mm] at (c0) {};
+  \node[numacc, anchor=north] at ([shift={(0.6,-1.6)}]c0) {Blaze-S};
+  \node[pt, fill=bzacc, minimum size=2.3mm] at (c6) {};
+  \node[numacc, anchor=west] at ([shift={(1.6,0)}]c6) {Blaze-Q \textperiodcentered{} 0.0018};
+\end{tikzpicture}
