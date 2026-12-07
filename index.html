@@ -1,2 +1,201 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=blaze/"><title>Kiln · Qwen3.5 compression</title></head><body><a href="blaze/">Blaze research page</a></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blaze · BF16-level Qwen3.5-4B at a 4-bit file's size</title>
+<meta name="description" content="Blaze stores Qwen3.5's vocabulary by usage and spends the freed bytes on the transformer body. Blaze-Q: 3.78 GB, the size of a GPTQ W4A16 export, within a point of BF16 on 12 of 13 benchmarks, with no training.">
+<meta property="og:title" content="Blaze: BF16-level Qwen3.5-4B at a 4-bit file's size">
+<meta property="og:description" content="Same 3.78 GB as GPTQ W4A16. Within 1.1 points of BF16 on all 13 benchmarks. No training, no in-domain answers.">
+<meta property="og:image" content="https://imjohnzakkam.github.io/qwen35-compression/figures/share-blaze-q-vs-4bit.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Project page for Blaze. Same dark theme, type and accent as the research page and technical report. */
+:root {
+  --bg: #0a0a0a; --panel: #111111; --line: #222222; --heading: #fafafa; --text: #a8a8a8;
+  --faint: #7a7a7a; --ink: #e8e6df; --accent: #e8593d; --accent-soft: #1d1512;
+  --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --col: 760px; color-scheme: dark;
+}
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 16px; line-height: 28px; letter-spacing: 0.01em; -webkit-font-smoothing: antialiased; }
+a { color: var(--heading); text-decoration: underline; text-decoration-color: #4a4a4a; text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+strong { color: #e4e4e4; font-weight: 600; }
+.shell { max-width: 1160px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding-block: 18px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; color: var(--faint); }
+.topbar a { color: var(--ink); text-decoration: none; }
+.topbar a:hover { color: var(--accent); }
+.topbar nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+main { max-width: var(--col); margin-inline: auto; padding-block: 64px 96px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.tags span { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1px solid #333; border-radius: 999px; padding: 3px 12px; }
+h1 { margin: 0; color: var(--heading); font-weight: 500; font-size: clamp(34px, 6vw, 54px); line-height: 1.06; letter-spacing: -0.03em; text-wrap: balance; }
+.sub { margin: 18px 0 0; font-size: 19px; line-height: 30px; color: #c9c9c9; text-wrap: pretty; }
+.byline { margin-top: 20px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; color: var(--faint); line-height: 20px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.buttons a, .buttons span { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #333; background: var(--panel); color: var(--ink); font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.04em; text-decoration: none; }
+.buttons a:hover { border-color: var(--accent); color: var(--heading); }
+.buttons a.primary { border-color: var(--accent); color: var(--heading); background: var(--accent-soft); }
+.buttons span.soon { color: var(--faint); border-style: dashed; }
+figure { margin: 40px 0 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #111; }
+figcaption { margin-top: 14px; font-size: 14px; line-height: 23px; color: var(--text); }
+figcaption b { color: var(--heading); font-weight: 600; }
+.keys { margin: 40px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.keys div { padding: 18px 16px 18px 0; display: grid; gap: 2px; align-content: start; }
+.keys b { font-family: var(--mono); font-weight: 500; font-size: 26px; line-height: 34px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.keys span { font-size: 13.5px; line-height: 20px; color: var(--text); }
+h2 { margin: 72px 0 0; color: var(--heading); font-weight: 500; font-size: 26px; line-height: 34px; letter-spacing: -0.01em; }
+h2 + p, h3 + p { margin-top: 14px; }
+h3 { margin: 32px 0 0; color: var(--heading); font-weight: 600; font-size: 17px; }
+p { margin: 16px 0 0; text-wrap: pretty; }
+ol.steps { margin: 20px 0 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
+ol.steps li::before { content: counter(s); font-family: var(--mono); font-size: 13px; color: var(--accent); border: 1px solid #3a2a24; border-radius: 999px; width: 28px; height: 28px; display: grid; place-items: center; margin-top: 1px; }
+.tablewrap { margin-top: 24px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 20px; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1a1a1a; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); font-weight: 500; background: #0e0e0e; }
+tbody td:first-child { color: var(--ink); }
+td.bz, th.bz { background: var(--accent-soft); color: var(--heading); }
+th.bz { color: var(--accent); }
+td.low { color: #e09a8a; }
+tr.size td { border-bottom: 0; color: var(--faint); }
+.note { margin-top: 10px; font-size: 13px; line-height: 21px; color: var(--faint); }
+ul.plain { margin: 16px 0 0; padding-left: 20px; }
+ul.plain li { margin-top: 8px; }
+pre { margin: 18px 0 0; padding: 18px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 20px; color: var(--ink); }
+footer { border-top: 1px solid var(--line); padding-block: 28px 48px; font-family: var(--mono); font-size: 12px; color: var(--faint); line-height: 20px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div><a href="./">KILN</a> · QWEN3.5 COMPRESSION</div>
+    <nav aria-label="Blaze pages">
+      <a href="tech-report/">Technical report</a>
+      <a href="blaze/">Research page</a>
+      <a href="blaze/models.html">Blaze-Q and Blaze-S</a>
+      <a href="blaze/scorecard.html">Scorecard</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="tags"><span>Quantization</span><span>Qwen3.5</span><span>Training-free</span></div>
+    <h1>Blaze: BF16-level Qwen3.5&#8209;4B at a 4&#8209;bit file's size</h1>
+    <p class="sub">A standard 4-bit checkpoint spends a third of its bytes on a vocabulary table that mostly sits idle. Blaze stores that table by usage and spends the freed bytes on the transformer body. No training, no in-domain answers.</p>
+    <div class="byline">John Zakkam · independent research · 2026 · Qwen3.5-4B and 2B, instruct mode, greedy decoding</div>
+
+    <div class="buttons">
+      <span class="soon" id="paper-link" aria-disabled="true">Paper (PDF) · coming soon</span>
+      <a class="primary" href="tech-report/">Technical report</a>
+      <a href="https://github.com/imjohnzakkam/qwen35-compression">Code</a>
+      <a href="https://huggingface.co/collections/lazybrick/kiln-qwen35-4b-fired-small-6ac04982f4f1ce50a97da56d">Baseline models</a>
+      <a href="https://huggingface.co/datasets/lazybrick/kiln-evals">Per-sample evals</a>
+    </div>
+
+    <figure>
+      <img src="figures/fig-blaze-q-vs-bf16.png" width="1440" height="1160" alt="Radar chart of Blaze-Q's score on 13 benchmarks as a percentage of BF16, on a 97 to 102 percent scale. Every point sits within about 1 percent of the BF16 ring; the lowest are MathVista at 98.6 percent and MMMU at 98.7 percent.">
+      <figcaption><b>Blaze-Q against the original model on all 13 benchmarks.</b> Each axis is Blaze-Q's score as a percentage of BF16; the dashed ring is BF16 and the scale is zoomed to 97–102%. WikiText-2 is plotted as inverse perplexity, so farther out is better on every axis.</figcaption>
+    </figure>
+
+    <div class="keys">
+      <div><b>3.78 GB</b><span>59% smaller than BF16's 9.32 GB, the size of a GPTQ W4A16 export</span></div>
+      <div><b>12 / 13</b><span>benchmarks within a point of BF16; MathVista −1.1</span></div>
+      <div><b>32×</b><span>less excess loss than GPTQ W4A16 at the same size (0.0017 vs 0.054)</span></div>
+      <div><b>147 tok/s</b><span>single stream on vLLM's own 6-bit kernel; GPTQ does 151</span></div>
+    </div>
+
+    <h2 id="abstract">Abstract</h2>
+    <p>Weight-only 4-bit quantization is the default way to serve open models on one GPU, and new methods compete on how well they round each Linear layer. That race is nearly run: per-layer rounding is within a fraction of a bit of its information-theoretic limit. Yet on Qwen3.5-4B every standard 4-bit method (GPTQ, AWQ, AutoRound) still loses 7.6–10.2 points on MATH-500.</p>
+    <p>The bytes are in the wrong place. In a 3.78 GB W4A16 export, the tied embedding and LM head take 1.27 GB in BF16, and 168,310 of its 248,320 rows never appear in our usage census. Blaze ranks rows by use, keeps the busiest 65,536 at 8 bits and the rest at 4, and spends the 0.86 GB this frees on the transformer body. A measured byte market picks each unit's precision by the KL it adds. At exactly a W4A16 file's size, <strong>Blaze-Q</strong> drifts 32× less from BF16 than GPTQ, stays within a point of BF16 on 12 of 13 benchmarks, and serves on stock vLLM.</p>
+
+    <h2 id="method">Method</h2>
+    <ol class="steps">
+      <li><div><strong>Usage census.</strong> Count how often each of the 248,320 vocabulary rows is used, on training splits and BF16's own answers only. Once per tokenizer, on a CPU.</div></li>
+      <li><div><strong>Vocabulary ladder.</strong> Renumber rows by use. The busiest rows (at least 65,536, enough to cover 99.9% of the census) go to 8-bit g128; the rest to 4-bit g128. The 4B's table drops from 1.27 GB to 0.41 GB.</div></li>
+      <li><div><strong>Measured byte market.</strong> Each fused body unit can take 4-bit g128/g64/g32, 6-bit or 8-bit. Its price is the KL to BF16 it adds alone; an exact knapsack buys options within the file size.</div></li>
+      <li><div><strong>Export.</strong> compressed-tensors for the body and a tiered vocabulary module, served by a roughly 800-line vLLM plugin on stock kernels.</div></li>
+    </ol>
+    <p>The ladder alone is free on any existing export: applied to the published GPTQ, AutoRound and Glaze v2 checkpoints it removes 0.86 GB (23%) from each, with excess loss unchanged to the fourth decimal.</p>
+
+    <h2 id="results">Results</h2>
+    <p>Every quantized model below is the same size, within 0.02 GB. They differ only in where the bytes go.</p>
+    <figure>
+      <img src="figures/fig-blaze-q-vs-4bit.png" width="1440" height="1230" alt="Radar chart comparing GPTQ, AWQ, AutoRound, Glaze v2 and Blaze-Q on 13 benchmarks as a percentage of BF16, on an 85 to 102 percent scale. The three standard 4-bit methods dip to about 88 to 91 percent on competition math and 93 to 96 percent on MMMU and WikiText-2; Blaze-Q stays on the BF16 ring.">
+      <figcaption><b>Blaze-Q and the 4-bit baselines at the same file size.</b> Scores as a percentage of BF16 on an 85–102% scale. GPTQ, AWQ and AutoRound keep short answers but lose long reasoning (MATH-500, MMMU). Glaze v2, my earlier method, recovers MATH-500 but loses ground on MMMU and ARC-Challenge. Blaze-Q holds all of them.</figcaption>
+    </figure>
+
+    <div class="tablewrap" role="region" aria-label="Full benchmark results" tabindex="0">
+      <table>
+        <thead><tr><th>Task</th><th>BF16</th><th>GPTQ</th><th>AWQ</th><th>AutoRound</th><th>Glaze v2</th><th class="bz">Blaze-Q</th></tr></thead>
+        <tbody>
+          <tr><td>MMLU-Pro</td><td>74.6</td><td>71.4</td><td>71.9</td><td>72.8</td><td>73.7</td><td class="bz">75.2</td></tr>
+          <tr><td>GSM8K</td><td>83.2</td><td>81.9</td><td>82.6</td><td>82.3</td><td>82.8</td><td class="bz">83.3</td></tr>
+          <tr><td>MATH-500</td><td>83.4</td><td class="low">75.8</td><td class="low">73.4</td><td class="low">73.2</td><td>83.2</td><td class="bz">83.0</td></tr>
+          <tr><td>IFEval</td><td>82.3</td><td>80.8</td><td>79.3</td><td>80.6</td><td>82.8</td><td class="bz">82.4</td></tr>
+          <tr><td>HellaSwag</td><td>65.4</td><td>64.3</td><td>64.8</td><td>64.8</td><td>64.8</td><td class="bz">65.3</td></tr>
+          <tr><td>ARC-Challenge</td><td>51.1</td><td>50.8</td><td>50.0</td><td>50.0</td><td>49.6</td><td class="bz">51.0</td></tr>
+          <tr><td>WikiText-2 perplexity ↓</td><td>10.95</td><td>11.43</td><td>11.55</td><td>11.45</td><td>11.30</td><td class="bz">10.96</td></tr>
+          <tr><td>MMBench (dev, EN v1.1)</td><td>85.4</td><td>84.1</td><td>82.9</td><td>84.7</td><td>85.7</td><td class="bz">84.9</td></tr>
+          <tr><td>MMMU (val)</td><td>69.6</td><td class="low">64.9</td><td class="low">65.7</td><td>66.9</td><td>66.7</td><td class="bz">68.7</td></tr>
+          <tr><td>MathVista (mini)</td><td>81.0</td><td>78.0</td><td>78.0</td><td>80.3</td><td>80.6</td><td class="bz">79.9</td></tr>
+          <tr><td>OCRBench</td><td>86.3</td><td>86.0</td><td>87.1</td><td>87.2</td><td>86.3</td><td class="bz">86.5</td></tr>
+          <tr><td>DocVQA (val)</td><td>95.3</td><td>94.8</td><td>95.1</td><td>95.3</td><td>95.4</td><td class="bz">95.5</td></tr>
+          <tr><td>TextVQA (val)</td><td>82.8</td><td>81.7</td><td>81.8</td><td>82.5</td><td>82.2</td><td class="bz">82.9</td></tr>
+          <tr class="size"><td>Checkpoint</td><td>9.32 GB</td><td>3.78 GB</td><td>3.79 GB</td><td>3.80 GB</td><td>3.80 GB</td><td class="bz">3.78 GB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Qwen3.5-4B (revision 851bf6e), instruct mode, greedy decoding, up to 8,192 generated tokens, one run each. Red marks a drop of more than 3 points from BF16. Every 4-bit column also keeps a BF16 vocabulary table; Blaze-Q spends those bytes on a 6/8-bit body.</p>
+
+    <h3>Drift and serving</h3>
+    <div class="tablewrap" role="region" aria-label="Drift and serving" tabindex="0">
+      <table>
+        <thead><tr><th>Qwen3.5-4B, one A30</th><th>On disk</th><th>Excess loss</th><th>Top-1 flips</th><th>One stream</th><th>Batched</th></tr></thead>
+        <tbody>
+          <tr><td>BF16</td><td>9.32 GB</td><td>—</td><td>0.35%</td><td>80 tok/s</td><td>2,670 tok/s</td></tr>
+          <tr><td>GPTQ W4A16 g128</td><td>3.78 GB</td><td>0.0541</td><td>5.70%</td><td>151 tok/s</td><td>3,128 tok/s</td></tr>
+          <tr><td>AutoRound W4A16 g128</td><td>3.80 GB</td><td>0.0417</td><td>4.96%</td><td>—</td><td>—</td></tr>
+          <tr><td>Glaze v2</td><td>3.77 GB</td><td>0.0143</td><td>3.29%</td><td>—</td><td>—</td></tr>
+          <tr><td class="bz">Blaze-Q, real checkpoint</td><td class="bz">3.78 GB</td><td class="bz">0.00169</td><td class="bz">1.40%</td><td class="bz">147 tok/s</td><td class="bz">2,900 tok/s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Excess loss and flips are measured on BF16's own 1,501 MATH-500 and MMLU-Pro answers. The benchmark scores above come from Blaze-Q's fake-quantized export; the real checkpoint reproduces its drift exactly (excess loss 0.00169, flips 1.40% vs 1.39%), and on the 2B the real format reproduces the fake-quantized scores exactly.</p>
+
+    <h3>Beyond English, and a second size</h3>
+    <p>Rebuilt on a multilingual census at the same file size, Blaze-Q drifts 28× less than GPTQ W4A16 across 11 languages and matches BF16 on MGSM in 10 non-English languages, where GPTQ W4A16 loses 6.2 points. On Qwen3.5-2B at W4A16's size it matches BF16 where GPTQ loses 10–12 points on MMLU-Pro and MATH-500.</p>
+
+    <h2 id="limits">Limitations</h2>
+    <ul class="plain">
+      <li><strong>MathVista is 1.1 points below BF16</strong> (paired interval −2.6 to +0.5). The drop can't be told apart from zero, but it misses the one-point mark, and it is reported as measured.</li>
+      <li>Each score is one greedy run. Differences under about 2 points on these benchmark sizes are within noise.</li>
+      <li>The 4B benchmark scores come from the fake-quantized export. The real checkpoint matches its drift to the fifth decimal, but its full suite has not been re-run.</li>
+      <li>Two model sizes so far (4B and 2B), and one model family.</li>
+    </ul>
+
+    <h2 id="cite">Citation</h2>
+<pre>@misc{zakkam2026blaze,
+  title  = {Blaze: BF16-Level Qwen3.5 at a 4-Bit File's Size},
+  author = {Zakkam, John},
+  year   = {2026},
+  url    = {https://imjohnzakkam.github.io/qwen35-compression/}
+}</pre>
+  </main>
+
+  <footer>
+    Seventeen A30 runs, ₹881.31 (about $9.15) in all. Every number on this page is from
+    <a href="https://github.com/imjohnzakkam/qwen35-compression">github.com/imjohnzakkam/qwen35-compression</a>;
+    the <a href="tech-report/">technical report</a> has the full record and what did not work.
+  </footer>
+</div>
+</body>
+</html>
