@@ -4,7 +4,8 @@ The Blaze paper: a two-column preprint by John Zakkam.
 
 | Path | What it is |
 | --- | --- |
-| `blaze.pdf` | The built paper (12 pages) |
+| `blaze.pdf` | The built paper (15 pages) |
+| `blaze-arxiv.tar.gz` | The arXiv source bundle: `blaze.tex`, `blaze.bbl`, `refs.bib` and the twelve figures |
 | `blaze.tex` | The source |
 | `refs.bib` | The bibliography |
 | `figures/` | Twelve vector figures, the script that draws them, and a description of each (`figures/README.md`) |
@@ -24,9 +25,12 @@ Matplotlib runs in a throwaway uv environment, so the project's dependencies are
 
 ## Before submitting
 
-- **Check the citations marked `VERIFY` in `refs.bib`:** the arXiv identifier of Ordentlich and
-  Polyanskiy (2026), the authors and identifiers of VBQ (Ogilvy, 2026), VocabTailor (Zhang et al.,
-  2025) and the Hadamard MLP (Ndubuaku, 2026), the Qwen3.5 reference, and FineWeb-2's author list.
+- **Citations** were checked against the arXiv API on 7 December 2026; none is flagged any more.
 - **The benchmark suite and panel were run on Blaze-Q with the English ladder** (fake-quantized,
   drifting identically to the real checkpoint). The paper says so wherever those numbers appear.
 - **Compute is stated in GPU-hours** (22.7 A30 hours over 17 runs); no costs appear.
+- **The arXiv bundle** was test-compiled with tectonic (XeTeX). arXiv builds with pdfLaTeX; the first
+  line sets `\pdfoutput=1` there, and every package used is in TeX Live.
+- **Rebuild the bundle** after any change:
+  `cd paper && tectonic -X compile --keep-intermediates blaze.tex`, then tar `blaze.tex`, `blaze.bbl`,
+  `refs.bib` and the figures `blaze.tex` includes.

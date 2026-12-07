@@ -1,19 +1,25 @@
-% Entries marked VERIFY could not be checked against the publisher while writing; confirm the
-% authors, venue and identifier before submitting.
+% Identifiers and author lists checked against the arXiv API on 7 December 2026.
 
 @inproceedings{lifar2026watersic,
   title = {{WaterSIC}: Information-Theoretically (Near) Optimal Linear Layer Quantization},
   author = {Lifar, Egor and Savkin, Semyon and Ordentlich, Or and Polyanskiy, Yury},
   booktitle = {Proceedings of the 43rd International Conference on Machine Learning (ICML)},
   year = {2026},
-  note = {arXiv:2601.17187}
+  note = {arXiv:2603.04956}
 }
 
-@misc{ordentlich2026highrate,
-  title = {High-Rate Quantized Matrix Multiplication: Theory and Practice},
+@article{ordentlich2026highrate,
+  title = {High-Rate Quantized Matrix Multiplication {II}},
   author = {Ordentlich, Or and Polyanskiy, Yury},
-  year = {2026},
-  comment = {VERIFY: arXiv identifier}
+  journal = {arXiv preprint arXiv:2605.13768},
+  year = {2026}
+}
+
+@article{cheng2025signroundv2,
+  title = {{SignRoundV2}: Toward Closing the Performance Gap in Extremely Low-Bit Post-Training Quantization for {LLMs}},
+  author = {Cheng, Wenhua and Zhang, Weiwei and Guo, Heng and Shen, Haihao and Ma, Zaner},
+  journal = {arXiv preprint arXiv:2512.04746},
+  year = {2025}
 }
 
 @inproceedings{frantar2023gptq,
@@ -79,18 +85,18 @@
   year = {2020}
 }
 
-@misc{ogilvy2026vbq,
+@article{ogilvy2026vbq,
   title = {Variable Bit-width Quantization: Learning Per-Group Precision for ``Bigger-but-Smaller'' Language Models},
-  author = {Ogilvy},
-  year = {2026},
-  comment = {VERIFY: full author list and identifier}
+  author = {Ogilvy, Hamish},
+  journal = {arXiv preprint arXiv:2607.02893},
+  year = {2026}
 }
 
-@misc{zhang2025vocabtailor,
+@article{zhang2025vocabtailor,
   title = {{VocabTailor}: Dynamic Vocabulary Selection for Downstream Tasks in Small Language Models},
-  author = {Zhang and others},
-  year = {2025},
-  comment = {VERIFY: full author list and identifier}
+  author = {Zhang, Hanling and Zhou, Yayu and Fang, Tongcheng and Yuan, Zhihang and Dai, Guohao and Ouyang, Wanli and Wang, Yu},
+  journal = {arXiv preprint arXiv:2508.15229},
+  year = {2025}
 }
 
 @article{williams2024selfcalibration,
@@ -108,10 +114,11 @@
 }
 
 @misc{ndubuaku2026hadamard,
-  title = {The {Hadamard} {MLP}: Channel Mixing for Almost No Parameters},
-  author = {Ndubuaku},
+  title = {The {Hadamard} {MLP} for Channel Mixing for Almost No Parameters},
+  author = {Ndubuaku, Henry},
   year = {2026},
-  comment = {VERIFY: author and venue (technical report, September 2026)}
+  howpublished = {Cactus Compute blog},
+  url = {https://cactuscompute.com/blog/hadamard-mlp}
 }
 
 @article{frantar2024marlin,
@@ -129,10 +136,83 @@
 }
 
 @misc{qwen2026qwen35,
-  title = {{Qwen3.5} Model Family},
+  title = {{Qwen3.5}: model cards for {Qwen3.5-2B} and {Qwen3.5-4B}},
   author = {{Qwen Team}},
   year = {2026},
-  comment = {VERIFY: technical report or model card reference}
+  howpublished = {Hugging Face},
+  url = {https://huggingface.co/Qwen/Qwen3.5-4B}
+}
+
+@misc{blaze2026project,
+  title = {Blaze: {BF16}-level {Qwen3.5-4B} at a 4-bit file's size},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Project page},
+  url = {https://imjohnzakkam.github.io/qwen35-compression/}
+}
+
+@misc{blaze2026research,
+  title = {Blaze: put the bits where the model burns them},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Research page: the pre-registered draft of 15 October 2026, its predictions, every gate and the experiment board},
+  url = {https://imjohnzakkam.github.io/qwen35-compression/blaze/}
+}
+
+@misc{blaze2026models,
+  title = {{Blaze-Q} and {Blaze-S}},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Model page},
+  url = {https://imjohnzakkam.github.io/qwen35-compression/blaze/models.html}
+}
+
+@misc{blaze2026scorecard,
+  title = {Blaze scorecard},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Every {Qwen3.5-4B} checkpoint on every measure},
+  url = {https://imjohnzakkam.github.io/qwen35-compression/blaze/scorecard.html}
+}
+
+@misc{blaze2026standing,
+  title = {Where {Blaze} stands},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Status page},
+  url = {https://imjohnzakkam.github.io/qwen35-compression/blaze/standing.html}
+}
+
+@misc{blaze2026techreport,
+  title = {Blaze technical report},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Interactive technical report},
+  url = {https://imjohnzakkam.github.io/qwen35-compression/tech-report/}
+}
+
+@misc{blaze2026code,
+  title = {qwen35-compression: code, run records and figure scripts},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {GitHub repository},
+  url = {https://github.com/imjohnzakkam/qwen35-compression}
+}
+
+@misc{kiln2026models,
+  title = {Kiln: {Qwen3.5-4B}, fired small},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Hugging Face collection of the baseline checkpoints},
+  url = {https://huggingface.co/collections/lazybrick/kiln-qwen35-4b-fired-small-6ac04982f4f1ce50a97da56d}
+}
+
+@misc{kiln2026evals,
+  title = {kiln-evals: per-sample evaluation records},
+  author = {Zakkam, John},
+  year = {2026},
+  howpublished = {Hugging Face dataset},
+  url = {https://huggingface.co/datasets/lazybrick/kiln-evals}
 }
 
 @article{yang2024gateddeltanet,
@@ -146,8 +226,7 @@
   title = {{FineWeb2}: One Pipeline to Scale Them All -- Adapting Pre-Training Data Processing to Every Language},
   author = {Penedo, Guilherme and Kydl{\'i}{\v{c}}ek, Hynek and Sabol{\v{c}}ec, Vinko and Messmer, Bettina and Foroutan, Negar and Kargaran, Amir Hossein and Raffel, Colin and Jaggi, Martin and Von Werra, Leandro and Wolf, Thomas},
   journal = {arXiv preprint arXiv:2506.20920},
-  year = {2025},
-  comment = {VERIFY: author list}
+  year = {2025}
 }
 
 @inproceedings{wang2024mmlupro,
