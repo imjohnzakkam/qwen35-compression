@@ -42,6 +42,9 @@ h1 { margin: 0; color: var(--heading); font-weight: 500; font-size: clamp(34px, 
 .buttons a, .buttons span { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #333; background: var(--panel); color: var(--ink); font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.04em; text-decoration: none; }
 .buttons a:hover { border-color: var(--accent); color: var(--heading); }
 .buttons a.primary { border-color: var(--accent); color: var(--heading); background: var(--accent-soft); }
+.onpage { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 22px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+.onpage a { color: var(--faint); text-decoration: none; }
+.onpage a:hover { color: var(--accent); }
 .buttons span.soon { color: var(--faint); border-style: dashed; }
 figure { margin: 40px 0 0; }
 figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #111; }
@@ -100,10 +103,11 @@ footer { border-top: 1px solid var(--line); padding-block: 28px 48px; font-famil
       <a href="https://huggingface.co/collections/lazybrick/kiln-qwen35-4b-fired-small-6ac04982f4f1ce50a97da56d">Baseline models</a>
       <a href="https://huggingface.co/datasets/lazybrick/kiln-evals">Per-sample evals</a>
     </div>
+    <nav class="onpage" aria-label="On this page"><a href="#results">Results</a><a href="#method">Method</a><a href="#limits">Limitations</a><a href="#cite">Citation</a></nav>
 
     <figure>
-      <img src="figures/fig-blaze-q-vs-bf16.png" width="1440" height="1160" alt="Radar chart of Blaze-Q's score on 13 benchmarks as a percentage of BF16, on a 97 to 102 percent scale. Every point sits within about 1 percent of the BF16 ring; the lowest are MathVista at 98.6 percent and MMMU at 98.7 percent.">
-      <figcaption><b>Blaze-Q against the original model on all 13 benchmarks.</b> Each axis is Blaze-Q's score as a percentage of BF16; the dashed ring is BF16 and the scale is zoomed to 97–102%. WikiText-2 is plotted as inverse perplexity, so farther out is better on every axis.</figcaption>
+      <img src="figures/fig-blaze-q-vs-4bit.png" width="1440" height="1380" alt="Radar chart comparing GPTQ, AWQ, AutoRound, Glaze v2 and Blaze-Q on 12 benchmarks, each axis scaled to its BF16 score with the center at 85 percent. The three standard 4-bit methods dip to about 88 to 91 percent on MATH-500 and 93 to 96 percent on MMMU; Blaze-Q stays on the BF16 ring. Below, WikiText-2 perplexity: GPTQ 11.43, AWQ 11.55, AutoRound 11.45, Glaze v2 11.30, Blaze-Q 10.96, against BF16 10.95.">
+      <figcaption><b>Blaze-Q and the 4-bit baselines at the same file size.</b> Each axis is scaled to its BF16 score; the center is 85% of BF16 and the dashed ring is BF16. WikiText-2 perplexity is listed under the chart. GPTQ, AWQ and AutoRound keep short answers but lose long reasoning (MATH-500, MMMU). Glaze v2, my earlier method, recovers MATH-500 but loses ground on MMMU and ARC-Challenge. Blaze-Q holds all of them.</figcaption>
     </figure>
 
     <div class="keys">
@@ -117,20 +121,11 @@ footer { border-top: 1px solid var(--line); padding-block: 28px 48px; font-famil
     <p>Weight-only 4-bit quantization is the default way to serve open models on one GPU, and new methods compete on how well they round each Linear layer. That race is nearly run: per-layer rounding is within a fraction of a bit of its information-theoretic limit. Yet on Qwen3.5-4B every standard 4-bit method (GPTQ, AWQ, AutoRound) still loses 7.6–10.2 points on MATH-500.</p>
     <p>The bytes are in the wrong place. In a 3.78 GB W4A16 export, the tied embedding and LM head take 1.27 GB in BF16, and 168,310 of its 248,320 rows never appear in our usage census. Blaze ranks rows by use, keeps the busiest 65,536 at 8 bits and the rest at 4, and spends the 0.86 GB this frees on the transformer body. A measured byte market picks each unit's precision by the KL it adds. At exactly a W4A16 file's size, <strong>Blaze-Q</strong> drifts 32× less from BF16 than GPTQ, stays within a point of BF16 on 12 of 13 benchmarks, and serves on stock vLLM.</p>
 
-    <h2 id="method">Method</h2>
-    <ol class="steps">
-      <li><div><strong>Usage census.</strong> Count how often each of the 248,320 vocabulary rows is used, on training splits and BF16's own answers only. Once per tokenizer, on a CPU.</div></li>
-      <li><div><strong>Vocabulary ladder.</strong> Renumber rows by use. The busiest rows (at least 65,536, enough to cover 99.9% of the census) go to 8-bit g128; the rest to 4-bit g128. The 4B's table drops from 1.27 GB to 0.41 GB.</div></li>
-      <li><div><strong>Measured byte market.</strong> Each fused body unit can take 4-bit g128/g64/g32, 6-bit or 8-bit. Its price is the KL to BF16 it adds alone; an exact knapsack buys options within the file size.</div></li>
-      <li><div><strong>Export.</strong> compressed-tensors for the body and a tiered vocabulary module, served by a roughly 800-line vLLM plugin on stock kernels.</div></li>
-    </ol>
-    <p>The ladder alone is free on any existing export: applied to the published GPTQ, AutoRound and Glaze v2 checkpoints it removes 0.86 GB (23%) from each, with excess loss unchanged to the fourth decimal.</p>
-
     <h2 id="results">Results</h2>
-    <p>Every quantized model below is the same size, within 0.02 GB. They differ only in where the bytes go.</p>
+    <p>Every quantized model compared here is the same size, within 0.02 GB; the radar at the top puts them side by side. Zoomed in on Blaze-Q alone, every task sits within about 1% of BF16:</p>
     <figure>
-      <img src="figures/fig-blaze-q-vs-4bit.png" width="1440" height="1380" alt="Radar chart comparing GPTQ, AWQ, AutoRound, Glaze v2 and Blaze-Q on 12 benchmarks, each axis scaled to its BF16 score with the center at 85 percent. The three standard 4-bit methods dip to about 88 to 91 percent on MATH-500 and 93 to 96 percent on MMMU; Blaze-Q stays on the BF16 ring. Below, WikiText-2 perplexity: GPTQ 11.43, AWQ 11.55, AutoRound 11.45, Glaze v2 11.30, Blaze-Q 10.96, against BF16 10.95.">
-      <figcaption><b>Blaze-Q and the 4-bit baselines at the same file size.</b> Each axis is scaled to its BF16 score; the center is 85% of BF16 and the dashed ring is BF16. WikiText-2 perplexity is listed under the chart. GPTQ, AWQ and AutoRound keep short answers but lose long reasoning (MATH-500, MMMU). Glaze v2, my earlier method, recovers MATH-500 but loses ground on MMMU and ARC-Challenge. Blaze-Q holds all of them.</figcaption>
+      <img src="figures/fig-blaze-q-vs-bf16.png" width="1440" height="1160" alt="Radar chart of Blaze-Q's score on 13 benchmarks as a percentage of BF16, on a 97 to 102 percent scale. Every point sits within about 1 percent of the BF16 ring; the lowest are MathVista at 98.6 percent and MMMU at 98.7 percent.">
+      <figcaption><b>Blaze-Q against the original model on all 13 benchmarks.</b> Each axis is Blaze-Q's score as a percentage of BF16; the dashed ring is BF16 and the scale is zoomed to 97–102%. WikiText-2 is plotted as inverse perplexity, so farther out is better on every axis.</figcaption>
     </figure>
 
     <div class="tablewrap" role="region" aria-label="Full benchmark results" tabindex="0">
@@ -173,6 +168,20 @@ footer { border-top: 1px solid var(--line); padding-block: 28px 48px; font-famil
 
     <h3>Beyond English, and a second size</h3>
     <p>Rebuilt on a multilingual census at the same file size, Blaze-Q drifts 28× less than GPTQ W4A16 across 11 languages and matches BF16 on MGSM in 10 non-English languages, where GPTQ W4A16 loses 6.2 points. On Qwen3.5-2B at W4A16's size it matches BF16 where GPTQ loses 10–12 points on MMLU-Pro and MATH-500.</p>
+
+    <h2 id="method">Method</h2>
+    <p>Blaze changes where a checkpoint's bytes go, not how each layer is rounded. At the same 3.78 GB, it shrinks the vocabulary table and the vision tower and spends what they free on the transformer body.</p>
+    <figure>
+      <img src="figures/fig-method-bytes.png" width="1440" height="860" alt="Two stacked bars of the same 3.78 GB file. Standard GPTQ W4A16: transformer body 1.84 GB at 4 bits, vision tower 0.67 GB in BF16, vocabulary table 1.27 GB in BF16. Blaze-Q: transformer body 3.02 GB at 6 and 8 bits, vision tower 0.35 GB at 8 bits, vocabulary 0.41 GB laddered.">
+      <figcaption><b>Where the bytes go in a 3.78 GB Qwen3.5-4B checkpoint.</b> The vocabulary ladder frees 0.86 GB and the 8-bit vision tower 0.32 GB; Blaze-Q's body takes both, at 6 bits with the 23 units the byte market picks at 8. Blaze-Q's body size is the file size less the vocabulary and vision tower.</figcaption>
+    </figure>
+    <ol class="steps">
+      <li><div><strong>Usage census.</strong> Count how often each of the 248,320 vocabulary rows is used, on training splits and BF16's own answers only. Once per tokenizer, on a CPU.</div></li>
+      <li><div><strong>Vocabulary ladder.</strong> Renumber rows by use. The busiest rows (at least 65,536, enough to cover 99.9% of the census) go to 8-bit g128; the rest to 4-bit g128. The 4B's table drops from 1.27 GB to 0.41 GB.</div></li>
+      <li><div><strong>Measured byte market.</strong> Each fused body unit can take 4-bit g128/g64/g32, 6-bit or 8-bit. Its price is the KL to BF16 it adds alone; an exact knapsack buys options within the file size.</div></li>
+      <li><div><strong>Export.</strong> compressed-tensors for the body and a tiered vocabulary module, served by a roughly 800-line vLLM plugin on stock kernels.</div></li>
+    </ol>
+    <p>The ladder alone is free on any existing export: applied to the published GPTQ, AutoRound and Glaze v2 checkpoints it removes 0.86 GB (23%) from each, with excess loss unchanged to the fourth decimal.</p>
 
     <h2 id="limits">Limitations</h2>
     <ul class="plain">
